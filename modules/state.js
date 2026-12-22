@@ -2,7 +2,8 @@
 export const state = {
   currentUser: null,
   financeHistory: [],
-  payDay: parseInt(localStorage.getItem('finance_payDay')) || 23,
+  unlocked: false, // true once data is decrypted
+  payDay: 23,
   pots: [],
   editingId: null,
   lastTakeHome: 0,
@@ -23,7 +24,6 @@ export const state = {
   chartStacked: null,
   chartSavings: null,
   mpInit: false,
-  emailPrefs: { email: '', enabled: false },
   fsSynced: false, // cache flag: true after first Firestore sync
   // History search/filter (Part 2)
   histSearch: '',
@@ -44,7 +44,7 @@ export const state = {
   // Collapsed sections (Part 7)
   collapsedSections: JSON.parse(localStorage.getItem('section_collapsed') || '{}'),
   // Savings goals (2.2.0) — keyed by slug derived from pot name
-  savingsGoals: JSON.parse(localStorage.getItem('finance_goals') || '{}'),
+  savingsGoals: {},
   // Tax code (2.4.0)
   currentTaxCode: null,   // parseTaxCode() result for the current session
   tcHistory: [],          // [{ code: '1257L', monthYear: '04/2026' }, ...]

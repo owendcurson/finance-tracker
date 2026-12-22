@@ -45,7 +45,7 @@ export function showPrivacyPolicy() {
       ${p('When you use PayUnite we collect the following:')}
       ${ul([
         '<strong>Account data:</strong> your email address and display name, provided when you sign in via Google or email.',
-        '<strong>Financial data you enter:</strong> your gross salary, pay day setting, monthly take-home pay, outgoings, pot names and amounts, mileage, pension and student loan preferences, and free money figures.',
+        '<strong>Financial data you enter (stored encrypted):</strong> your gross salary, pay day setting, monthly take-home pay, outgoings, pot names and amounts, mileage, pension and student loan preferences, and free money figures.',
         '<strong>App preferences:</strong> dark mode, dashboard layout, density settings, and notification preferences.',
         '<strong>Contact messages:</strong> name, email address, and message content if you use the contact form.',
         '<strong>Usage data:</strong> basic analytics such as page views and error logs, collected by Cloudflare (see below).',
@@ -64,7 +64,8 @@ export function showPrivacyPolicy() {
       ${p('Our lawful basis for processing is <strong>contract performance</strong> (providing the service you signed up for) and <strong>legitimate interests</strong> (keeping the service secure and operational).')}
     `)}
     ${section('Where your data is stored', `
-      ${p('All financial and account data is stored in <strong>Google Firebase Firestore</strong>, in the <strong>eur3 multi-region cluster (Europe)</strong>. Google LLC acts as a data processor on our behalf under a Data Processing Agreement. Database security rules enforce that each user can only access their own data — no other user, including the operator, can read your data through the app. The operator has technical console access to the database for administrative purposes only and does not view individual users\' financial data.')}
+      ${p('All financial and account data is stored in <strong>Google Firebase Firestore</strong>, in the <strong>eur3 multi-region cluster (Europe)</strong>. Google LLC acts as a data processor on our behalf under a Data Processing Agreement. Database security rules enforce that each user can only access their own data.')}
+      ${p('<strong>Your financial data is encrypted in your browser before it is stored. The developer cannot read it.</strong> It can only be unlocked with your encryption passphrase or recovery key. If you lose both, it cannot be recovered. Your email address, record dates and app preferences are not encrypted.')}
       ${p('Contact form submissions are processed by <strong>Formspree Inc.</strong>, a third-party form service. Submissions are forwarded to our email address and stored temporarily by Formspree.')}
       ${p('Cloudflare processes network traffic and provides basic analytics. No personally identifiable information is shared with Cloudflare beyond what is inherent in routing web requests (IP address, user agent).')}
     `)}

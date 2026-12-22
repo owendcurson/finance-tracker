@@ -1,4 +1,4 @@
-var CACHE_NAME = 'payunite-v92';
+var CACHE_NAME = 'payunite-v93';
 var ASSETS = [
   './index.html',
   './404.html',
@@ -35,6 +35,9 @@ var ASSETS = [
   './modules/cost-of-living.js',
   './modules/benefits.js',
   './modules/legal.js',
+  './modules/crypto.js',
+  './modules/secure-store.js',
+  './modules/vault.js',
   './modules/onboarding.js',
   './modules/demo.js',
   './modules/offline.js',
@@ -122,7 +125,14 @@ self.addEventListener('message', function(event) {
   }
 });
 
+// Only static files are cached. API responses (Firestore, auth, contact form)
+// are never stored.
+var STATIC_HOSTS = ['www.gstatic.com', 'cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+
 self.addEventListener('fetch', function(event) {
+  var url = new URL(event.request.url);
+  if (event.request.method !== 'GET') return;
+  if (url.origin !== self.location.origin && STATIC_HOSTS.indexOf(url.hostname) === -1) return;
   event.respondWith(
     caches.match(event.request).then(function(cached) {
       var fetchPromise = fetch(event.request).then(function(response) {

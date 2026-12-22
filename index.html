@@ -574,23 +574,6 @@
         </div>
       </div>
 
-      <!-- Email notifications -->
-      <div class="card" style="position:relative;overflow:hidden">
-        <div style="position:absolute;inset:0;background:var(--bg-card,var(--bg));opacity:0.82;z-index:2;border-radius:inherit"></div>
-        <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:3;gap:8px;pointer-events:none">
-          <span style="font-size:0.7rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;background:var(--primary);color:#fff;padding:3px 10px;border-radius:99px">Coming soon</span>
-          <span style="font-size:0.8rem;color:var(--text-secondary,#6b7280);text-align:center;padding:0 20px">Payday summary emails are on the way</span>
-        </div>
-        <h2>Email Notifications</h2>
-        <div class="settings-field">
-          <label for="email-notif-addr">Email address</label>
-          <input type="email" id="email-notif-addr" class="splash-input" placeholder="your@email.com" style="margin-bottom:10px">
-          <label class="toggle-row" style="margin-bottom:10px"><input type="checkbox" id="email-notif-toggle"><span class="toggle-label">Send me a payday summary email</span></label>
-          <button class="btn btn-outline" onclick="window._saveEmailPrefs()" style="width:100%">Save email preferences</button>
-          <p class="settings-note">A summary of your latest saved month is sent on your pay date.</p>
-        </div>
-      </div>
-
       <!-- Salary calculator -->
       <div class="card">
         <h2>Salary Calculator</h2>
@@ -600,6 +583,17 @@
           <div class="field" style="flex:1;margin-bottom:0"><label for="salcalc-proposed">Proposed salary</label><div class="input-wrap"><span class="prefix">&pound;</span><input type="number" id="salcalc-proposed" class="has-prefix" placeholder="0" min="0" step="100"></div></div>
         </div>
         <div id="salcalc-result"></div>
+      </div>
+
+      <!-- Security -->
+      <div class="card">
+        <h2>Security</h2>
+        <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:14px"><i class="ti ti-lock" style="color:var(--green);margin-right:6px"></i>Encryption: on</p>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <button class="btn btn-outline" onclick="window._changePassphrase()">Change passphrase</button>
+          <button class="btn btn-outline" onclick="window._newRecoveryKey()">Generate a new recovery key</button>
+          <button class="btn btn-outline" onclick="window._lockNow()">Lock now</button>
+        </div>
       </div>
 
       <!-- Privacy -->
@@ -801,8 +795,9 @@
       <button onclick="window._closePrivacy()" style="background:none;border:none;color:var(--primary);font-size:0.9rem;font-family:inherit;cursor:pointer;display:flex;align-items:center;gap:4px;padding:4px 8px"><i class="ti ti-arrow-left"></i> Back</button>
       <h2 style="font-size:1.1rem;font-weight:700;margin:0">Your data &amp; privacy</h2>
     </div>
-    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-database"></i> What we store</h3><ul class="privacy-list"><li>Your email address (used for sign-in only)</li><li>Your gross salary and pay day setting</li><li>Your monthly pot names, amounts, and budget targets</li><li>Your saved monthly history: take-home, outgoings, mileage, and free money figures</li><li>Your app preferences: dark mode, dashboard layout, density setting</li></ul></div>
-    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-server"></i> Where it's stored</h3><p class="privacy-p">All your data is stored securely in Google Firebase Firestore, in the <strong>europe-west2 region (London, UK)</strong>. Nothing is stored on our servers. We don't have any.</p></div>
+    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-database"></i> What we store</h3><ul class="privacy-list"><li>Your email address (used for sign-in only)</li><li>Your gross salary and pay day setting</li><li>Your monthly pot names, amounts, and budget targets</li><li>Your saved monthly history: take-home, outgoings, mileage, and free money figures</li><li>Your pension, student loan and tax code settings, savings goals, budget, cost of living and benefits entries</li><li>Your app preferences: dark mode, dashboard layout, density setting</li></ul></div>
+    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-lock"></i> Encryption</h3><p class="privacy-p" style="color:var(--green);font-weight:500">Your financial data is encrypted in your browser before it is stored. The developer cannot read it.</p><p class="privacy-p">Only your passphrase or recovery key can unlock it. If you lose both, it cannot be recovered. Dates, app preferences and which months you have saved are not encrypted.</p></div>
+    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-server"></i> Where it's stored</h3><p class="privacy-p">All your data is stored in Google Firebase Firestore, in the <strong>eur3 multi-region (Europe)</strong>. Nothing is stored on our servers. We don't have any.</p></div>
     <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-ban"></i> What we never store</h3><p class="privacy-p" style="color:var(--green);font-weight:500">We never ask for, store, or have access to your bank login details, card numbers, account numbers, sort codes, or any banking credentials. This app does not connect to your bank.</p></div>
     <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-user-check"></i> Your rights</h3><p class="privacy-p">You can export all your data at any time using the export buttons on each saved month.</p><p class="privacy-p">You can delete your account and all associated data permanently at any time.</p>
       <button class="btn btn-danger-solid" onclick="window._deleteAccount()" style="margin-top:8px;width:100%;padding:12px"><i class="ti ti-trash"></i> Delete my account</button>

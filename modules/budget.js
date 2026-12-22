@@ -1,20 +1,17 @@
 import { state } from './state.js';
-import { $ } from './utils.js';
+import { $, esc } from './utils.js';
+import { readPrivate, writePrivate } from './secure-store.js';
 
 const fmt = v => '£' + Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
-const STORE_KEY = 'finance_budget';
 
 function loadPlan() {
-  try {
-    const r = localStorage.getItem(STORE_KEY);
-    return r ? JSON.parse(r) : [];
-  } catch { return []; }
+  return readPrivate('budget')?.items || [];
 }
 
 function savePlan(plan) {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(plan)); } catch {}
+  writePrivate('budget', { items: plan }).catch(() => {});
 }
 
 // Match a budget category against pot names from history
@@ -55,7 +52,7 @@ function render() {
     ).join('');
 
     return `<tr>
-      <td style="font-weight:600">${cat.name}</td>
+      <td style="font-weight:600">${esc(cat.name)}</td>
       <td style="text-align:right">
         <div class="input-wrap" style="width:110px;margin-left:auto">
           <span class="prefix">£</span>

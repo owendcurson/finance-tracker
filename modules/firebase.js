@@ -4,7 +4,8 @@ import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider,
          signOut, deleteUser, sendPasswordResetEmail,
          setPersistence, browserLocalPersistence, browserSessionPersistence }
   from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js';
-import { getFirestore, collection, doc, setDoc, getDoc, getDocs, deleteDoc }
+import { getFirestore, collection, doc, setDoc, getDocFromServer, getDocsFromServer, deleteDoc,
+         writeBatch, runTransaction }
   from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js';
 
 const app = initializeApp({
@@ -26,5 +27,5 @@ export {
   onAuthStateChanged, signInWithPopup, signInWithEmailAndPassword,
   createUserWithEmailAndPassword, signOut, deleteUser, sendPasswordResetEmail,
   setPersistence, browserLocalPersistence, browserSessionPersistence,
-  collection, doc, setDoc, getDoc, getDocs, deleteDoc,
+  collection, doc, setDoc, getDocFromServer, getDocsFromServer, deleteDoc, writeBatch, runTransaction,
 };

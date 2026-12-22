@@ -1,12 +1,14 @@
 import { state } from './state.js';
 import { $, toast, friendlyFsError } from './utils.js';
-import { auth, db, doc, getDoc, setDoc, collection, getDocs,
+import { auth,
          onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
          signOut, sendPasswordResetEmail, deleteUser,
          signInWithPopup, googleProvider, microsoftProvider,
          setPersistence, browserLocalPersistence, browserSessionPersistence } from './firebase.js';
 import { initBH } from './payday.js';
-import { loadSettingsFS } from './settings.js';
+import { applySettings } from './settings.js';
+import { unlock, loadData, wipe } from './vault.js';
+import * as store from './secure-store.js';
 import { navigate, resolvePendingRoute } from './router.js';
 
 // ── Session inactivity timeout (60 minutes) ───────────────────────────────────
@@ -18,8 +20,8 @@ function resetSessionTimer() {
   _sessionTimer = setTimeout(async () => {
     if (!state.currentUser) return;
     toast('Your session has expired. Please sign in again.');
+    sessionStorage.setItem('pu_session_expired', '1');
     await confirmSignOut();
-    showSessionExpiredModal();
   }, SESSION_TIMEOUT_MS);
 }
 
@@ -79,54 +81,73 @@ function showApp() {
   resolvePendingRoute();
 }
 
-// ── Load user data from Firestore ─────────────────────────────────────────────
-async function loadUserData(uid) {
-  try {
-    const mSnap = await getDocs(collection(db,'users',uid,'months'));
-    const months = [];
-    mSnap.forEach(d => months.push({ ...d.data(), id: parseInt(d.id) }));
-    if (months.length) {
-      state.financeHistory = months.sort((a,b)=>b.id-a.id);
-      await import('./tracker.js').then(m => m.saveLocal());
-    } else {
-      await import('./tracker.js').then(m => m.loadLocal());
-    }
-    await import('./goals.js').then(m => m.loadGoalsFS(uid));
-    state.fsSynced = true;
-  } catch(e) {
-    console.error('loadUserData failed:', e);
-    await import('./tracker.js').then(m => m.loadLocal());
-    state.fsSynced = true;
-    // Show cached-data notice only if we actually have local data
-    if (localStorage.getItem('finance_history')) {
-      toast('Showing cached data. Could not connect to sync.');
-    }
-  }
-  await loadSettingsFS();
+// ── Unlock, then load and decrypt user data ──────────────────────────────────
+// The app shell shows the dashboard skeleton until decryption has finished.
+function showSkeletonShell() {
+  document.querySelectorAll('.screen').forEach(el => el.style.display = 'none');
+  const c = $('app-container'); if (c) c.style.display = '';
+  const d = $('dashboard-screen'); if (d) d.style.display = 'block';
+  const sk = $('dash-skeleton'); if (sk) sk.style.display = 'block';
+  const ct = document.querySelector('#dashboard-screen > .container:not(#dash-skeleton)');
+  if (ct) ct.style.display = 'none';
+}
+
+async function openUserData(uid) {
+  hideLoading();
+  const a = $('auth-screen'); if (a) a.style.display = 'none';
+  window._closeAuth?.();
+  import('./splash.js').then(m => m.pauseSplash?.());
+
+  await unlock(uid);
+  showSkeletonShell();
+  const data = await loadData();
+
+  state.financeHistory = data.months;
+  state.savingsGoals = data.goals;
+  state.inboxItems = data.inbox;
+  applySettings(data.settings);
+  const tracker = await import('./tracker.js');
+  if (!data.months.length) tracker.loadLocal();
+  state.fsSynced = true;
+  state.unlocked = true;
+  const { updateInboxBadge } = await import('./inbox.js');
+  updateInboxBadge();
+  if (data.offline) toast('Showing cached data. Could not connect to sync.');
 }
 
 // ── Auth state listener ───────────────────────────────────────────────────────
 export function initAuth() {
+  let signedInUid = null;
   onAuthStateChanged(auth, async user => {
     if (user) {
+      // A different account replaced this one: reload so nothing carries over.
+      if (signedInUid && signedInUid !== user.uid) { await wipe(signedInUid); location.reload(); return; }
+      if (signedInUid) return;
+      signedInUid = user.uid;
       state.currentUser = user;
       const nameEl = $('user-display-name');
       const emailEl= $('user-display-email');
       if (nameEl)  nameEl.textContent  = user.displayName || user.email || 'User';
       if (emailEl) emailEl.textContent = user.email || '';
       window._setMobileAvatarUser?.(user.displayName || user.email || 'User', user.email || '');
-      if (!state.fsSynced) await loadUserData(user.uid);
+      await openUserData(user.uid);
       showApp();
       startSessionWatcher();
-      import('./notifications.js').then(m => m.maybeShowNotifBanner?.());
+      import('./notifications.js').then(m => { m.checkPaydayNotifications(); m.maybeShowNotifBanner(); });
       import('./payday_modal.js').then(m => m.maybeShowPayday?.());
     } else {
       state.currentUser = null;
       state.fsSynced = false;
+      state.unlocked = false;
       stopSessionWatcher();
-      import('./tracker.js').then(m => m.loadLocal());
+      // Reload after sign-out so no decrypted data stays in memory or the page.
+      if (signedInUid) { await wipe(signedInUid); location.replace('/'); return; }
       showAuthScreen();
       navigate('/', { replace: true });
+      if (sessionStorage.getItem('pu_session_expired')) {
+        sessionStorage.removeItem('pu_session_expired');
+        showSessionExpiredModal();
+      }
     }
   });
 }
@@ -195,9 +216,7 @@ export async function doSignOut() {
 
 export async function confirmSignOut() {
   stopSessionWatcher();
-  state.fsSynced = false;
-  state.currentUser = null;
-  state.financeHistory = [];
+  if (state.currentUser) await wipe(state.currentUser.uid);
   await signOut(auth);
 }
 
@@ -215,18 +234,22 @@ export async function sendReset() {
 
 export async function deleteAccount() {
   if (!state.currentUser) return;
+  // Firebase only deletes recently signed-in accounts, so check before erasing data.
+  const signedInAt = Date.parse(state.currentUser.metadata?.lastSignInTime || 0);
+  if (Date.now() - signedInAt > 4 * 60 * 1000) {
+    toast('For security, sign out, sign back in, then delete your account.');
+    return;
+  }
   if (!confirm('Delete your account and all data permanently? This cannot be undone.')) return;
   try {
-    const uid = state.currentUser.uid;
-    const mSnap = await getDocs(collection(db,'users',uid,'months'));
-    await Promise.all(mSnap.docs.map(d => d.ref.delete?.())).catch(()=>{});
-    await deleteUser(state.currentUser);
-    state.currentUser = null;
-    state.financeHistory = [];
+    const user = state.currentUser;
+    await store.eraseData({ everything: true });
+    await wipe(user.uid);
+    await deleteUser(user);
     localStorage.clear();
     toast('Account deleted');
   } catch(e) {
-    console.error('deleteAccount failed:', e);
+    console.error('deleteAccount failed:', e?.code);
     toast('Could not delete account. Please sign out and sign back in, then try again.');
   }
 }

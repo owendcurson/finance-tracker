@@ -151,7 +151,6 @@ window._goalToggle = (i, enabled) => {
     delete state.savingsGoals[slug];
     import('./goals.js').then(m => m.removeGoal(potName)).catch(() => {});
   }
-  try { localStorage.setItem('finance_goals', JSON.stringify(state.savingsGoals)); } catch(e) {}
   renderPots();
 };
 
@@ -161,7 +160,6 @@ window._updateGoal = (i, field, value) => {
   if (state.savingsGoals[slug]) {
     state.savingsGoals[slug][field] = value;
     import('./goals.js').then(m => m.saveGoal(pot.name, state.savingsGoals[slug])).catch(() => {});
-    try { localStorage.setItem('finance_goals', JSON.stringify(state.savingsGoals)); } catch(e) {}
-    // Do NOT call renderPots() here — it destroys the input DOM and steals focus mid-typing
+      // Do NOT call renderPots() here — it destroys the input DOM and steals focus mid-typing
   }
 };

@@ -1,7 +1,7 @@
 import { state } from './state.js';
 import { $, esc, fmt, toast, emptyState } from './utils.js';
 import { MF, MS, GREETINGS, DEFAULT_LAYOUT, WIDGET_LABELS, WIDGET_MIN, LAYOUT_PRESETS } from './constants.js';
-import { db, doc, setDoc } from './firebase.js';
+import { savePlainSetting } from './secure-store.js';
 import { getPD, getNextPD, movedReason, taxYearStart, inTaxYear } from './payday.js';
 import { renderCharts, renderSavingsChart, initChartObserver, attachChartTypeListeners } from './charts.js';
 import { renderInsights } from './insights.js';
@@ -39,8 +39,7 @@ export function saveLayout() {
   const layout = state.dashLayout || DEFAULT_LAYOUT.map(w => ({ ...w }));
   try { localStorage.setItem('dashboard_layout', JSON.stringify(layout)); } catch(e) {}
   if (state.currentUser) {
-    setDoc(doc(db,'users',state.currentUser.uid,'settings','dashboardLayout'),
-      { version: 1, widgets: layout }, { merge: false }).catch(() => {});
+    savePlainSetting('dashboardLayout', { version: 1, widgets: layout }).catch(() => {});
   }
 }
 

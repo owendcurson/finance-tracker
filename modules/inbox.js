@@ -1,6 +1,6 @@
 import { state } from './state.js';
 import { $, esc, fds } from './utils.js';
-import { db, collection, doc, setDoc, getDocs, deleteDoc } from './firebase.js';
+import { saveInboxItem, deleteInboxItem } from './secure-store.js';
 
 export function relTime(iso) {
   const d = new Date(iso), now = new Date(), s = Math.round((now - d) / 1000);
@@ -22,24 +22,14 @@ export function updateInboxBadge() {
   else b.style.display = 'none';
 }
 
-export async function loadInbox() {
-  if (!state.currentUser) { state.inboxItems = []; updateInboxBadge(); return; }
-  try {
-    const snap = await getDocs(collection(db, 'users', state.currentUser.uid, 'inbox'));
-    const items = []; snap.forEach(d => items.push(d.data()));
-    state.inboxItems = items.sort((a, b) => b.id - a.id);
-  } catch(e) { state.inboxItems = []; }
-  updateInboxBadge();
-}
-
 export async function addInboxItem(icon, title, body, action) {
   if (!state.currentUser) return;
   const item = { id:Date.now(), icon, title, body, time:new Date().toISOString(), read:false, action:action||null };
   state.inboxItems.unshift(item);
-  try { await setDoc(doc(db,'users',state.currentUser.uid,'inbox',String(item.id)), item); } catch(e){}
+  try { await saveInboxItem(item); } catch(e){}
   while (state.inboxItems.length > 50) {
     const old = state.inboxItems.pop();
-    try { await deleteDoc(doc(db,'users',state.currentUser.uid,'inbox',String(old.id))); } catch(e){}
+    try { await deleteInboxItem(old.id); } catch(e){}
   }
   updateInboxBadge();
   if ($('inbox-panel')?.classList.contains('open')) renderInbox();
@@ -76,7 +66,7 @@ export async function inboxClick(id) {
   const it = state.inboxItems.find(x => x.id === id); if (!it) return;
   if (!it.read) {
     it.read = true; updateInboxBadge(); renderInbox();
-    if (state.currentUser) { try { await setDoc(doc(db,'users',state.currentUser.uid,'inbox',String(id)), it); } catch(e){} }
+    if (state.currentUser) { try { await saveInboxItem(it); } catch(e){} }
   }
   if (it.action === 'tracker') { closeInbox(); import('./tracker.js').then(m => { m.clearTracker(); m.showTracker(); }); }
   else if (it.action === 'dashboard') { closeInbox(); import('./dashboard.js').then(m => m.showDashboard()); }
@@ -87,7 +77,7 @@ export async function markAllRead() {
   changed.forEach(i => i.read = true);
   updateInboxBadge(); renderInbox();
   if (state.currentUser) {
-    for (const i of changed) { try { await setDoc(doc(db,'users',state.currentUser.uid,'inbox',String(i.id)), i); } catch(e){} }
+    for (const i of changed) { try { await saveInboxItem(i); } catch(e){} }
   }
 }
 

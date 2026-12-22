@@ -2,11 +2,8 @@
 
 export const APP_VERSION = '2.5.0';
 
-// Contact / email
+// Contact
 export const CONTACT_ENDPOINT = 'https://formspree.io/f/maqgplzl';
-export const EMAILJS_SERVICE  = 'service_1igjss7';
-export const EMAILJS_TEMPLATE = 'template_8l5wbp9';
-export const EMAILJS_KEY      = 'ThkI5gEmh7p74abFA';
 
 // UK Tax 2026/27
 export const PA=12570,BU=50270,HU=125140,TS=100000;
