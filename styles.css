@@ -1415,7 +1415,7 @@ body {
 
 /* ── 3. HEADER — glass dock ── */
 .app-header {
-  height: 56px;
+  height: calc(56px + env(safe-area-inset-top, 0px));
   background: rgba(248,250,255,0.88) !important;
   backdrop-filter: blur(20px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
@@ -2876,3 +2876,32 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 #privacy-panel { padding-top: env(safe-area-inset-top, 0px); }
 
 .screen-title { font-size: 1.3rem; padding: 4px 0 14px; }
+
+/* Overview figures shrink to fit narrow phones instead of being cut off. */
+@media (max-width: 480px) { .overview-card .ov-value { font-size: clamp(1.15rem, 5.6vw, 1.6rem) !important; } }
+
+/* ── Payslips ───────────────────────────────────────────────────────────── */
+.ps-notice { font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px; line-height: 1.6; }
+.ps-small { font-size: 0.8rem; color: var(--text-secondary); margin: 8px 0; }
+.ps-drop { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 36px 20px; border: 1.5px dashed rgba(129,140,248,0.45) !important; cursor: pointer; }
+.ps-drop i { font-size: 2.2rem; color: #818cf8; }
+.ps-drop span { font-size: 0.82rem; color: var(--text-secondary); }
+.ps-drop.over { background: rgba(129,140,248,0.14) !important; }
+.ps-skel { height: 34px; margin: 8px 0; border-radius: 8px; }
+.ps-warn { border: 1px solid rgba(240,168,67,0.4); background: rgba(240,168,67,0.1); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; font-size: 0.84rem; line-height: 1.5; }
+.ps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.ps-grid .field { min-width: 0; }
+.ps-grid input, .ps-grid select { width: 100%; min-width: 0; }
+.ps-field small { color: var(--amber); font-size: 0.72rem; }
+.ps-field.low input { border-color: var(--amber) !important; }
+.ps-field.bad input { border-color: var(--red) !important; }
+.ps-item { display: grid; grid-template-columns: 1fr 120px; gap: 8px; margin-bottom: 8px; }
+.ps-table { width: 100%; font-size: 0.8rem; font-variant-numeric: tabular-nums; border-collapse: collapse; }
+.ps-table th, .ps-table td { padding: 6px 4px; text-align: right; }
+.ps-table th:first-child, .ps-table td:first-child { text-align: left; }
+.ps-wide { width: 100%; margin-bottom: 10px; }
+.ps-lines { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.ps-line { text-align: left; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; font-size: 0.82rem; cursor: pointer; }
+.ps-line.done { border-color: var(--green); }
+.ps-pick { position: sticky; bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
+.ps-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.7rem; font-weight: 600; color: var(--green); border: 1px solid currentColor; border-radius: 100px; padding: 1px 8px; vertical-align: middle; }

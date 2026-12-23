@@ -14,6 +14,7 @@ Your financial data is encrypted in your browser before it is stored. The develo
 
 ## Features
 
+- **Payslip upload** — read on your device; only financial figures are saved, encrypted. Photos and scans use in-browser OCR and need checking
 - **Accurate UK Tax Calculation** — Income tax (2026/27 bands), employee National Insurance, and personal allowance tapering above £100,000
 - **Monthly Pots** — Assign outgoings to named spending categories; see free money at a glance
 - **Smart Payday** — Automatically adjusts your pay date when it falls on a weekend or UK bank holiday

@@ -26,6 +26,8 @@ const TITLES = {
   '/edit-month/pots':         'Edit Pots & Summary - PayUnite',
   '/history':                 'History - PayUnite',
   '/tools':                   'Tools - PayUnite',
+  '/payslips/upload':         'Upload Payslip - PayUnite',
+  '/payslips/review':         'Review Payslip - PayUnite',
   '/settings':                'Settings - PayUnite',
   '/settings/privacy':        'Privacy - PayUnite',
   '/savings':                 'Savings Goals - PayUnite',
@@ -44,7 +46,7 @@ const TITLES = {
 const PROTECTED = new Set([
   '/dashboard', '/new-month', '/new-month/adjustments', '/new-month/pots',
   '/edit-month', '/edit-month/adjustments', '/edit-month/pots',
-  '/history', '/tools', '/settings', '/settings/privacy', '/savings',
+  '/history', '/tools', '/payslips/upload', '/payslips/review', '/settings', '/settings/privacy', '/savings',
   '/insights', '/achievements', '/salary-calculator',
   '/tax-year', '/budget', '/cost-of-living', '/benefits',
 ]);
@@ -60,6 +62,7 @@ const NAV_TAB = {
   '/insights':       'dashboard',
   '/achievements':   'dashboard',
   '/tools':          'tools',
+  '/payslips':       'history',
   '/salary-calculator': 'tools',
   '/tax-year':       'tools',
   '/budget':         'tools',
@@ -105,9 +108,12 @@ async function _render(path, { silent = false } = {}) {
   }
 
   // Screens that other modules don't know to close.
-  ['history-screen', 'tools-screen', 'salary-screen'].forEach(id => {
+  ['history-screen', 'tools-screen', 'salary-screen', 'payslip-screen'].forEach(id => {
     const el = document.getElementById(id); if (el) el.style.display = 'none';
   });
+
+  // Anything read from a payslip is forgotten on leaving those screens.
+  if (!path.startsWith('/payslips/') && state.unlocked) import('./payslip-ui.js').then(m => m.leave());
 
   switch (path) {
     case '/dashboard':
@@ -143,6 +149,14 @@ async function _render(path, { silent = false } = {}) {
     case '/history':
       _showScreen('history-screen');
       (await import('./history.js')).showHistory();
+      break;
+    case '/payslips/upload':
+      _showScreen('payslip-screen', true);
+      (await import('./payslip-ui.js')).showUpload();
+      break;
+    case '/payslips/review':
+      _showScreen('payslip-screen', true);
+      (await import('./payslip-ui.js')).showReview();
       break;
     case '/tools':
       _showScreen('tools-screen');

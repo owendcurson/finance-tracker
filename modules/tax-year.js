@@ -1,6 +1,7 @@
 import { state } from './state.js';
 import { $ } from './utils.js';
 import { cTax, cNI } from './tax.js';
+import { payslipTotals } from './payslip.js';
 
 const fmt = v => '£' + Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtK = v => '£' + (Math.abs(v) / 1000).toFixed(1) + 'k';
@@ -31,6 +32,10 @@ function getMonthsForYear(ty) {
 
 // Re-derive monthly tax & NI from stored salary (annual)
 function deriveMonthly(h) {
+  if (h.source === 'payslip' && h.payslips?.length) {
+    const t = payslipTotals(h.payslips);
+    return { monthlyGross: t.gross, tax: t.paye, ni: t.ni, pension: t.pensionEmployee, sl: t.studentLoan, takeHome: t.net };
+  }
   const annual = h.salary || 0;
   const monthlyGross = annual / 12;
   const tax = cTax(annual) / 12;

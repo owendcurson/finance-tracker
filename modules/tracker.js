@@ -5,6 +5,7 @@ import { cTax, cNI, gPA, cStudentLoan, parseTaxCode, cTaxWithCode } from './tax.
 import { getPD, getNextPD, movedReason, taxYearStart } from './payday.js';
 import { os, fdl, fds, ds } from './utils.js';
 import * as store from './secure-store.js';
+import { withPayslips } from './payslip.js';
 import { renderPots, buildCatOpts, potProgressHTML, addPot as addPotToState } from './pots.js';
 import { buildAccountsBreakdown } from './history.js';
 import { addInboxItem } from './inbox.js';
@@ -684,7 +685,7 @@ export async function saveMonth() {
   const actualTH = state.paydayActualTH > 0 ? state.paydayActualTH : state.lastTakeHome;
   state.paydayActualTH = 0;
 
-  const entry = {
+  let entry = {
     id: entryId, month: sm, year: sy,
     label: MS[sm] + ' ' + sy,
     payDate: ds(pr.payDate), payDateLong: fdl(pr.payDate),
@@ -720,6 +721,10 @@ export async function saveMonth() {
       monthlyPGL:Math.round(sl.monthlyPGL * 100) / 100,
     } : { enabled: false },
   };
+
+  // Editing a verified month keeps its payslips; the new figures become the estimate.
+  const previous = state.editingId && state.financeHistory.find(e => e.id === state.editingId);
+  if (previous?.payslips?.length) entry = withPayslips(entry, previous.payslips);
 
   if (state.editingId) state.financeHistory = state.financeHistory.map(e => e.id === state.editingId ? entry : e);
   else state.financeHistory.unshift(entry);
@@ -908,6 +913,8 @@ export function editEntry(id) {
 }
 
 export function _initEditMonth(h) {
+  // The form edits the estimate, not the payslip figures laid over it.
+  if (h.estimate) h = { ...h, ...h.estimate };
   state.currentStep = 1; goStep(1, { pushUrl: false });
   $('pick-month').value = h.month; $('pick-year').value = h.year; updPD();
   // Lock the month picker; you cannot change the month when editing

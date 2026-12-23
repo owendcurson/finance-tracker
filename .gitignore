@@ -1,3 +1,5 @@
 .DS_Store
 .mcp.json
 .claude/
+*.pdf
+fixtures/private/
