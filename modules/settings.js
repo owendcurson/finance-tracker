@@ -48,7 +48,30 @@ export function renderSettingsScreen() {
   initPDS();
   initDensity();
   initSalCalc();
+  initProfile();
   initSavingsGoal();
+}
+
+async function initProfile() {
+  const form = $('profile-form');
+  if (!form) return;
+  const { readProfile, saveProfile } = await import('./vault.js');
+  const field = name => $('profile-' + name);
+  Object.entries(readProfile()).forEach(([name, value]) => { field(name).value = value; });
+  field('error').textContent = '';
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const button = form.querySelector('button');
+    button.disabled = true;
+    const result = await saveProfile({ first: field('first').value.trim(), last: field('last').value.trim(), username: field('username').value.trim() });
+    button.disabled = false;
+    field('error').textContent = result.error || '';
+    if (result.error) return;
+    const shown = $('user-display-name');
+    if (shown) shown.textContent = result.name;
+    window._setMobileAvatarUser?.(result.name, state.currentUser?.email || '');
+    toast('Details saved');
+  };
 }
 
 function initSavingsGoal() {
