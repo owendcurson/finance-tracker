@@ -181,7 +181,7 @@ const norm = s => String(s).toLowerCase().replace(/\[removed\]/g, ' ').replace(n
 const MONEY_FIELDS = [
   ['pensionEmployer', /\b(employers?|ers|er|company)('? ?s)? (pension|nest)\b|\b(pension|nest) (employers?|ers|er)\b/],
   ['employerNi',      /\b(employers?|ers|er)('? ?s)? (ni|nic|national insurance)\b/],
-  ['studentLoan',     /\b(student loan|stud loan|s ?loan|postgrad\w* loan|pgl)\b/],
+  ['studentLoan',     /\b(student loans?|stud loans?|s ?loan|postgrad\w* loans?|pgl)\b/],
   ['pensionEmployee', /\b(nest|ras|pension|net pay arrangement|smart)\b/],
   ['paye',            /\b(paye|p a y e|income tax)\b|^tax( paid| deducted)?$/],
   ['ni',              /\b(national insurance|nat ins|nic|nics|employee ni|ees ni)\b|^ni( contributions?| a)?$/],
@@ -244,6 +244,29 @@ const firstCode = t => {
 };
 
 /**
+ * Separates a "year to date" column from the current figures. Returns the lines
+ * without it, plus each line's year-to-date figure by line number.
+ */
+function splitColumns(lines) {
+  const toDate = {};
+  const boundary = {}; // per page
+  const current = lines.map((line, i) => {
+    const ytdHead = line.cells.find(c => /^(ytd|year to date|to date)$/.test(norm(c.text)));
+    const nowHead = line.cells.find(c => /^(this pay|this period|this month|current|amount)$/.test(norm(c.text)));
+    if (ytdHead && nowHead && ytdHead.x > nowHead.x) { boundary[line.page] = (ytdHead.x + nowHead.x) / 2; return line; }
+    const edge = boundary[line.page];
+    if (edge === undefined) return line;
+    const cells = line.cells.filter(c => {
+      if (c.x <= edge || parseMoney(c.text) === null) return true;
+      toDate[i] = parseMoney(c.text);
+      return false;
+    });
+    return { ...line, cells };
+  });
+  return { current, toDate };
+}
+
+/**
  * Pulls the figures out of redacted lines.
  * @param {Array} lines - Output of redactLines
  * @param {{ mapping?: Array<{field: string, label: string, below: boolean}>, ocr?: boolean }} [opts]
@@ -256,15 +279,25 @@ export function extractFields(lines, { mapping = [], ocr = false } = {}) {
     if (value === null || value === undefined || f[key] !== undefined && key !== 'overtime') return;
     f[key] = value; conf[key] = round(c * (ocr ? 0.7 : 1));
   };
-  const hasYtdColumn = lines.some(l => l.cells.length > 1 && l.cells.some(c => YTD_LABEL.test(norm(c.text)))
-    && l.cells.some(c => /\b(this period|amount|current|this month)\b/.test(norm(c.text))));
+  const { current: rows, toDate: toDateRows } = splitColumns(lines);
+  lines = rows;
   let inYtdSection = false;
+  let section = '';
   const unknown = [];
 
   lines.forEach((line, i) => {
     const whole = norm(line.cells.map(c => c.text).join(' '));
     if (/^(year to date|ytd|totals to date)( totals| figures| summary)?$/.test(whole)) { inYtdSection = true; return; }
     if (/^(this period|this month|payments|deductions|earnings)\b/.test(whole)) inYtdSection = false;
+    const heading = whole.match(/^(employer contributions|employers contributions|earnings|payments|deductions|payment details)\b/);
+    if (heading) section = heading[1].startsWith('employer') ? 'employer' : heading[1];
+    if (toDateRows[i] !== undefined) {
+      const rowLabel = norm(line.cells.map(c => c.text).join(' '));
+      let field = MONEY_FIELDS.find(([, re]) => re.test(rowLabel))?.[0];
+      if (section === 'employer') field = field === 'pensionEmployee' ? 'pensionEmployer' : field === 'ni' ? 'employerNi' : field;
+      if (rowLabel === 'total' && section === 'earnings') field = 'gross';
+      if (EMPLOYEE_FIELDS.includes(field)) f.ytd[field] ??= toDateRows[i];
+    }
 
     line.cells.forEach((cell, k) => {
       const label = norm(cell.text);
@@ -281,6 +314,8 @@ export function extractFields(lines, { mapping = [], ocr = false } = {}) {
         const row = line.cells.slice(k).map(c => c.text).join(' ').match(dateRe());
         if (row && row.length >= 2) { set('periodStart', parseDate(row[0]), 0.9); set('periodEnd', parseDate(row[1]), 0.9); }
       }
+      const inline = cell.text.match(/\btax (?:month|period)\s*[:\-]?\s*(\d{1,2})(?![\d\/.])/i);
+      if (inline && +inline[1] >= 1 && +inline[1] <= 12) set('taxMonth', +inline[1], 0.95);
       if (/\b(tax month|tax period|month no|month number|period no|period number)\b/.test(label)) {
         const n = textAfter(lines, i, k, /^\D+/, t => { const m = t.trim().match(/^(\d{1,2})$/); return m && +m[1] >= 1 && +m[1] <= 12 ? +m[1] : null; });
         set('taxMonth', n, 0.9);
@@ -290,17 +325,17 @@ export function extractFields(lines, { mapping = [], ocr = false } = {}) {
       if (!values.length) return;
       const base = how === 'below' ? 0.6 : 0.95;
       const isYtd = inYtdSection || YTD_LABEL.test(label);
-      const current = hasYtdColumn && values.length > 1 ? values[0] : values[values.length - 1];
-      const toDate = hasYtdColumn && values.length > 1 ? values[values.length - 1] : null;
+      const current = values[values.length - 1];
       const plainLabel = label.replace(YTD_LABEL, '').trim();
-      const field = MONEY_FIELDS.find(([, re]) => re.test(plainLabel))?.[0];
+      let field = MONEY_FIELDS.find(([, re]) => re.test(plainLabel))?.[0];
+      // A pension or NI line under "Employer contributions" is the employer's.
+      if (section === 'employer') field = field === 'pensionEmployee' ? 'pensionEmployer' : field === 'ni' ? 'employerNi' : field;
       const storeYtd = (key, v) => { const name = key === 'pensionEmployee' || key === 'pensionEmployer' || EMPLOYEE_FIELDS.includes(key) ? key : null; if (name) f.ytd[name] ??= v; };
 
       if (field) {
         if (isYtd) { storeYtd(field, values[values.length - 1]); return; }
         const fuzzy = plainLabel.split(' ').length > 4 ? 0.8 : 1;
         set(field, field === 'net' || field === 'gross' || field === 'totalPay' ? current : Math.abs(current), base * fuzzy);
-        if (toDate !== null) storeYtd(field, toDate);
         return;
       }
       if (isYtd) return;
@@ -324,7 +359,7 @@ export function extractFields(lines, { mapping = [], ocr = false } = {}) {
       const k = lines[i].cells.findIndex(c => norm(c.text) === m.label);
       if (k < 0) continue;
       const { values } = valuesFor(lines, i, k);
-      if (values.length) { f[m.field] = hasYtdColumn ? values[0] : values[values.length - 1]; conf[m.field] = 0.9; break; }
+      if (values.length) { f[m.field] = values[values.length - 1]; conf[m.field] = 0.9; break; }
     }
   });
 

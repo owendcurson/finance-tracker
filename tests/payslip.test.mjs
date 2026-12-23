@@ -73,6 +73,42 @@ test('normal payslip', () => {
   assert.deepEqual(P.reconcile(fields), []);
 });
 
+test('THIS PAY and YTD columns, with employer contributions', () => {
+  // Invented figures in a common two-column layout; x positions matter.
+  const row = (label, now, ytd) => [[40, label], ...(now ? [[430, now]] : []), ...(ytd ? [[520, ytd]] : [])];
+  const slip = page([
+    ['Pay Period: 01/12/2026 - 31/12/2026 (Tax Month 9)'],
+    ['Payment Date: 22/12/2026', 'Gross Pay: £3,000.00', 'Net Pay: £2,400.00', 'Total Pay: £2,400.00'],
+    [[430, 'THIS PAY'], [540, 'YTD']],
+    ['EARNINGS'],
+    row('Regular Hours', '£3,000.00', '£27,000.00'),
+    row('Other Previous Earnings', null, '£500.00'),
+    row('TOTAL', '£3,000.00', '£27,500.00'),
+    ['DEDUCTIONS'],
+    row('PAYE', '£400.00', '£3,600.00'),
+    row('Employee National Insurance Contribution - A', '£150.00', '£1,350.00'),
+    row('NEST (RAS)', '£50.00', '£450.00'),
+    row('Student Loans', null, '£90.00'),
+    row('TOTAL', '£600.00', '£5,490.00'),
+    ['PAYMENT DETAILS', [540, 'AMOUNT']],
+    row('Electronic Transfer', null, '£2,400.00'),
+    ['EMPLOYER CONTRIBUTIONS'],
+    row('NEST', '£60.00', '£540.00'),
+    row('Employer National Insurance Contribution - A', '£300.00', '£2,700.00'),
+  ]);
+  const { fields } = run(slip);
+  assert.equal(fields.paye, 400);
+  assert.equal(fields.ni, 150);
+  assert.equal(fields.pensionEmployee, 50);
+  assert.equal(fields.pensionEmployer, 60);
+  assert.equal(fields.employerNi, 300);
+  assert.equal(fields.studentLoan, undefined);
+  assert.equal(fields.taxMonth, 9);
+  assert.deepEqual(fields.otherDeductions, []);
+  assert.deepEqual(fields.ytd, { gross: 27500, paye: 3600, ni: 1350, pensionEmployee: 450, studentLoan: 90, pensionEmployer: 540 });
+  assert.deepEqual(P.reconcile(fields), []);
+});
+
 test('reimbursements are listed and added to total pay', () => {
   const { fields } = run(page([...header, ...body, ['Student Loan', '2.00'], ['Net Pay', '1,898.98'], ['Mileage', '110.00'], ['Expenses reimbursed', '20.00'], ['Total Pay', '2,028.98']]));
   assert.deepEqual(fields.reimbursements, [{ label: 'Mileage', amount: 110 }, { label: 'Expenses', amount: 20 }]);
