@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'unsafe-inline'; connect-src 'self' https://*.googleapis.com https://www.gstatic.com; img-src 'self' data:; object-src 'none';">
+<title>PayUnite: your account</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box; background: #050810; color: #fff; font-family: Inter, -apple-system, system-ui, sans-serif; }
+  main { width: 100%; max-width: 420px; padding: 36px; box-sizing: border-box; border-radius: 20px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); text-align: center; }
+  .brand { font-size: 1.5rem; font-weight: 700; margin-bottom: 20px; }
+  .brand span { font-weight: 300; color: #a5b4fc; }
+  h1 { font-size: 1.3rem; margin: 0 0 12px; }
+  p { color: rgba(255,255,255,0.7); line-height: 1.6; margin: 0 0 16px; overflow-wrap: anywhere; }
+  input { width: 100%; box-sizing: border-box; margin-bottom: 10px; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: #fff; font: inherit; }
+  button, .btn { display: block; width: 100%; box-sizing: border-box; padding: 12px; border: none; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #4f46e5); color: #fff; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+  button:disabled { opacity: 0.55; }
+  [hidden] { display: none; }
+  #error { color: #fca5a5; margin: 12px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">Pay<span>Unite</span></div>
+  <h1 id="title">One moment…</h1>
+  <p id="message" role="status"></p>
+  <form id="reset" hidden>
+    <input type="password" id="pass" placeholder="New password (6+ characters)" autocomplete="new-password" aria-label="New password">
+    <input type="password" id="confirm" placeholder="Confirm new password" autocomplete="new-password" aria-label="Confirm new password">
+    <button>Save new password</button>
+  </form>
+  <p id="error" role="alert"></p>
+  <a class="btn" id="home" href="/" hidden>Go to PayUnite</a>
+</main>
+<script type="module">
+  // Handles the links in PayUnite's account emails.
+  import { auth } from '/modules/firebase.js';
+  import { applyActionCode, checkActionCode, verifyPasswordResetCode, confirmPasswordReset }
+    from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js';
+
+  const $ = id => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const mode = params.get('mode');
+  const code = params.get('oobCode');
+  // Keep the one-time code out of the address bar and history.
+  history.replaceState(null, '', location.pathname);
+
+  function done(title, message) {
+    $('title').textContent = title;
+    $('message').textContent = message;
+    $('reset').hidden = true;
+    $('error').textContent = '';
+    $('home').hidden = false;
+  }
+  const failed = () => done('This link no longer works', 'It may have expired or already been used. Request a new one from PayUnite.');
+
+  async function run() {
+    if (!code) return failed();
+    if (mode === 'verifyEmail' || mode === 'verifyAndChangeEmail') {
+      await applyActionCode(auth, code);
+      done('Email verified', 'Thanks, your email address is confirmed.');
+    } else if (mode === 'recoverEmail') {
+      const info = await checkActionCode(auth, code);
+      await applyActionCode(auth, code);
+      done('Email change undone', `Your sign-in email is ${info.data.email} again. If you did not ask for the change, reset your password too.`);
+    } else if (mode === 'resetPassword') {
+      const email = await verifyPasswordResetCode(auth, code);
+      $('title').textContent = 'Choose a new password';
+      $('message').textContent = `For ${email}. This does not change your encryption passphrase.`;
+      $('reset').hidden = false;
+      $('reset').addEventListener('submit', async e => {
+        e.preventDefault();
+        const pass = $('pass').value;
+        if (pass.length < 6) { $('error').textContent = 'Use at least 6 characters.'; return; }
+        if (pass !== $('confirm').value) { $('error').textContent = 'Passwords do not match.'; return; }
+        const button = e.target.querySelector('button');
+        button.disabled = true;
+        try {
+          await confirmPasswordReset(auth, code, pass);
+          done('Password changed', 'Sign in with your new password.');
+        } catch (err) {
+          button.disabled = false;
+          if (err.code === 'auth/weak-password' || err.code === 'auth/password-does-not-meet-requirements') {
+            $('error').textContent = 'That password is too weak. Try a longer one.';
+          } else failed();
+        }
+      });
+    } else failed();
+  }
+  run().catch(failed);
+</script>
+</body>
+</html>
