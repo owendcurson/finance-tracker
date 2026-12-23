@@ -6,7 +6,7 @@
   // Restore deep-link URL from 404.html redirect
   (function(){var p=new URLSearchParams(location.search).get('redirect');if(p){var base=location.hostname==='owendcurson.github.io'?'/finance-tracker':'';history.replaceState(null,'',base+p);}})();
 </script>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://www.gstatic.com https://formspree.io wss://*.firebaseio.com; img-src 'self' data: https:; frame-src https://accounts.google.com https://*.firebaseapp.com; object-src 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://*.googleapis.com https://*.firebaseio.com https://www.gstatic.com https://formspree.io wss://*.firebaseio.com; img-src 'self' data: https:; frame-src https://accounts.google.com https://*.firebaseapp.com; object-src 'none'; worker-src 'self' blob:;">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0d1b2a">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -574,6 +574,13 @@
         </div>
       </div>
 
+      <!-- Payslips -->
+      <div class="card">
+        <h2>Payslips</h2>
+        <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:14px">Read on your device and never uploaded.</p>
+        <button class="btn btn-outline" style="width:100%" onclick="window._uploadPayslip()"><i class="ti ti-file-upload"></i> Upload payslip</button>
+      </div>
+
       <!-- Security -->
       <div class="card">
         <h2>Security</h2>
@@ -667,6 +674,10 @@
         <div id="salcalc-result"></div>
       </div>
     </div>
+  </div>
+
+  <div id="payslip-screen" class="screen">
+    <div class="container" id="payslip-content"></div>
   </div>
 
   <!-- Tax Year Summary screen -->
@@ -844,7 +855,7 @@
       <button onclick="window._closePrivacy()" style="background:none;border:none;color:var(--primary);font-size:0.9rem;font-family:inherit;cursor:pointer;display:flex;align-items:center;gap:4px;padding:4px 8px"><i class="ti ti-arrow-left"></i> Back</button>
       <h2 style="font-size:1.1rem;font-weight:700;margin:0">Your data &amp; privacy</h2>
     </div>
-    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-database"></i> What we store</h3><ul class="privacy-list"><li>Your email address (used for sign-in only)</li><li>Your gross salary and pay day setting</li><li>Your monthly pot names, amounts, and budget targets</li><li>Your saved monthly history: take-home, outgoings, mileage, and free money figures</li><li>Your pension, student loan and tax code settings, savings goals, budget, cost of living and benefits entries</li><li>Your app preferences: dark mode, dashboard layout, density setting</li></ul></div>
+    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-database"></i> What we store</h3><ul class="privacy-list"><li>Your email address (used for sign-in only)</li><li>Your gross salary and pay day setting</li><li>Your monthly pot names, amounts, and budget targets</li><li>Your saved monthly history: take-home, outgoings, mileage, and free money figures</li><li>Figures from payslips you upload (the file itself and your personal details are never stored)</li><li>Your pension, student loan and tax code settings, savings goals, budget, cost of living and benefits entries</li><li>Your app preferences: dark mode, dashboard layout, density setting</li></ul></div>
     <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-lock"></i> Encryption</h3><p class="privacy-p" style="color:var(--green);font-weight:500">Your financial data is encrypted in your browser before it is stored. The developer cannot read it.</p><p class="privacy-p">Only your passphrase or recovery key can unlock it. If you lose both, it cannot be recovered. Your email address, name, dates, app preferences and which months you have saved are not encrypted.</p></div>
     <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-server"></i> Where it's stored</h3><p class="privacy-p">All your data is stored in Google Firebase Firestore, in the <strong>eur3 multi-region (Europe)</strong>. Nothing is stored on our servers. We don't have any.</p></div>
     <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-ban"></i> What we never store</h3><p class="privacy-p" style="color:var(--green);font-weight:500">We never ask for, store, or have access to your bank login details, card numbers, account numbers, sort codes, or any banking credentials. This app does not connect to your bank.</p></div>

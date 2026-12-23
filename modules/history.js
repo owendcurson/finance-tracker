@@ -2,6 +2,7 @@ import { state } from './state.js';
 import { $, esc, fmt, emptyState } from './utils.js';
 import { MF, MS, ACCOUNT_GROUPS, ACCT_TO_GROUP, groupForPot } from './constants.js';
 import { deleteMonth } from './secure-store.js';
+import { extraTotal } from './payslip.js';
 import { fdl, fds, os } from './utils.js';
 import { potProgressHTML } from './pots.js';
 import { st } from './utils.js';
@@ -32,6 +33,18 @@ export function viewEntry(id) {
   if(h.togExpenses||h.togMileage||h.togOvertime){html+=`<div class="account-group" style="margin-bottom:12px"><div style="font-weight:600;margin-bottom:6px">Adjustments</div><div class="account-group-items">`;if(h.togExpenses&&h.workExpenses>0)html+=`<div><span>Work expenses</span><span>${fmt(h.workExpenses)}</span></div>`;if(h.togMileage&&h.miles>0)html+=`<div><span>Mileage (${h.miles} miles × 55p)</span><span>${fmt(h.mileage)}</span></div>`;if(h.togOvertime&&h.overtime>0)html+=`<div><span>Overtime / bonus (gross)</span><span>${fmt(h.overtime)}</span></div>`;html+='</div></div>';}
   if(h.pots&&h.pots.length){const wt=h.pots.filter(p=>(parseFloat(p.target)||0)>0);if(wt.length){html+=`<div style="font-weight:700;font-size:0.95rem;margin:14px 0 8px">Budget Targets</div><div class="account-group"><div class="account-group-items">`;wt.forEach(p=>{const a=parseFloat(p.amount)||0,t=parseFloat(p.target)||0;html+=`<div style="display:block;padding:6px 0"><div style="display:flex;justify-content:space-between"><span>${esc(p.name)}</span><span>${fmt(a)} / ${fmt(t)}</span></div>${potProgressHTML(a,t)}</div>`;});html+='</div></div>';}const acctHtml=buildAccountsBreakdown(h.pots);if(acctHtml)html+=`<div style="font-weight:700;font-size:0.95rem;margin:14px 0 8px">Account Breakdown</div>${acctHtml}`;}
   html+=`<div class="action-row" style="margin-top:16px"><button class="btn btn-primary" onclick="window._editE(${h.id})">Edit Month</button><button class="btn btn-outline" onclick="window._loadT(${h.id})">Use as Template</button><button class="btn btn-danger-solid" onclick="window._delE(${h.id})">Delete</button></div><div class="action-row"><button class="btn btn-outline" onclick="window._xlMonth(${h.id})"><i class="ti ti-file-spreadsheet"></i> Excel</button><button class="btn btn-outline" onclick="window._pdfMonth(${h.id})"><i class="ti ti-file-type-pdf"></i> PDF</button></div>`;
+  if (h.source === 'payslip') {
+    html = html.replace('</h2>', '</h2><p><span class="ps-badge"><i class="ti ti-circle-check"></i> Verified by payslip</span></p>');
+    html += `<p class="ps-small">Estimated take-home ${fmt(h.estimate?.takeHome || 0)}, actual ${fmt(h.takeHome)} ${estimateNote(h)}</p>`;
+    html += `<div class="action-row"><button class="btn btn-outline" onclick="window._removePayslips(${h.id})">Remove payslip figures</button></div>`;
+  }
+  if (h.extraPayments?.length) {
+    html += `<div class="account-group" style="margin:12px 0"><div style="font-weight:600;margin-bottom:6px">Extra payments</div><div class="account-group-items">`
+      + h.extraPayments.map(x => `<div><span>${x.reason === 'underpayment' ? 'Underpayment put right' : 'Other payment'}, ${esc(x.date.split('-').reverse().join('/'))}</span><span>${fmt(x.amount)} <button class="btn btn-sm btn-outline" aria-label="Remove" onclick="window._removeExtra(${h.id},'${esc(x.id)}')">×</button></span></div>`).join('')
+      + `</div></div>`;
+  }
+  html += `<div id="extra-slot"></div><div class="action-row"><button class="btn btn-outline" onclick="window._addExtra(${h.id})"><i class="ti ti-cash"></i> Add extra payment</button></div>`;
+  html += `<div class="action-row"><button class="btn btn-outline" onclick="window._uploadPayslip(${h.id})"><i class="ti ti-file-upload"></i> Upload payslip</button></div>`;
   b.innerHTML=html; $('detail-modal').classList.add('open');
 }
 
@@ -46,11 +59,19 @@ export async function deleteEntry(id) {
   import('./utils.js').then(m=>m.toast('Deleted '+h.label));
 }
 
+// Difference between what a payslip paid and what was estimated.
+function estimateNote(e) {
+  if (e.source !== 'payslip' || !e.estimate) return '';
+  const diff = e.takeHome - (e.estimate.takeHome || 0);
+  return `<span>vs estimate: ${diff < 0 ? '−' : '+'}${fmt(Math.abs(diff))}</span>`;
+}
+
 // ── History screen ────────────────────────────────────────────────────────────
 // Built fresh each visit so the controls never collect duplicate listeners.
 export function showHistory() {
   const root = $('history-content'); if (!root) return;
   root.innerHTML = `
+      <button class="btn btn-primary" style="margin-bottom:12px" onclick="window._uploadPayslip()"><i class="ti ti-file-upload"></i> Upload payslip</button>
       <div class="hist-search-ctrl" id="hist-search-ctrl" style="display:none">
         <div class="hist-search-wrap">
           <i class="ti ti-search hist-search-icon"></i>
@@ -116,9 +137,9 @@ export function renderDashHistory() {
     const cls=e.freeMoney>=0?'positive':'negative', fs=(e.freeMoney<0?'−':'')+fmt(Math.abs(e.freeMoney));
     return `<div class="dash-history-row" onclick="window._viewE(${e.id})">
       <div class="dh-main">
-        <div class="dh-month">${esc(MF[e.month]+' '+e.year)}</div>
+        <div class="dh-month">${esc(MF[e.month]+' '+e.year)}${e.source==='payslip'?' <span class="ps-badge"><i class="ti ti-circle-check"></i> Verified by payslip</span>':''}</div>
         <div class="dh-paydate">Paid: ${esc(e.payDateLong||e.payDate)}</div>
-        <div class="dh-stats"><span>Take-home: ${fmt(e.takeHome)}</span><span>Out: ${fmt(e.outgoings)}</span>${e.mileage>0?`<span>Mileage: ${fmt(e.mileage)}</span>`:''}</div>
+        <div class="dh-stats"><span>Take-home: ${fmt(e.takeHome)}</span><span>Out: ${fmt(e.outgoings)}</span>${e.mileage>0?`<span>Mileage: ${fmt(e.mileage)}</span>`:''}${estimateNote(e)}${e.extraPayments?.length?`<span>Extra: ${fmt(extraTotal(e))}</span>`:''}</div>
       </div>
       <div class="dh-free ${cls}">${fs}</div>
       <div class="dh-actions">

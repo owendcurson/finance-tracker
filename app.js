@@ -232,6 +232,10 @@ function showSettingsScreen() {
 }
 
 window._go            = path => { navigate(path); window.scrollTo(0, 0); };
+window._uploadPayslip = id => import('./modules/payslip-ui.js').then(m => m.startUpload(id));
+window._addExtra = id => import('./modules/payslip-ui.js').then(m => m.addExtraForm(id));
+window._removeExtra = (id, extra) => import('./modules/payslip-ui.js').then(m => m.removeExtra(id, extra));
+window._removePayslips = id => import('./modules/payslip-ui.js').then(m => m.removePayslips(id));
 window._showSettings  = () => navigate('/settings');
 window._renderSettings = showSettingsScreen;
 window._showDashboard = () => navigate('/dashboard');

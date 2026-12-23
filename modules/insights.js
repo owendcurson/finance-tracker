@@ -6,6 +6,7 @@ import { taxYearStart, inTaxYear, getPD, movedReason } from './payday.js';
 import { cTax } from './tax.js';
 import { fdl } from './utils.js';
 import { addInboxItem } from './inbox.js';
+import { likelyCauses, payslipTotals } from './payslip.js';
 
 function subsGroupAccounts() { const g=ACCOUNT_GROUPS.find(x=>x[0]==='Subscriptions'); return g?g[1]:[]; }
 function monthGroupTotal(h,accts) { let s=0; (h.pots||[]).forEach(p=>{if(accts.includes(p.account))s+=(parseFloat(p.amount)||0);}); return s; }
@@ -35,9 +36,13 @@ export function generateInsights() {
   if(newest.pots&&newest.pots.length){const big=newest.pots.slice().sort((a,b)=>(b.amount||0)-(a.amount||0))[0];if(big&&big.amount>0)out.push({icon:'ti-receipt',title:'Biggest outgoing this month',body:`${big.name} was your largest pot at ${fmt(big.amount)}.`,type:'info',key:'biggest_'+newest.year+'_'+newest.month});}
   const over=(newest.pots||[]).filter(p=>(p.target||0)>0&&p.amount>p.target);
   if(over.length) out.push({icon:'ti-alert-triangle',title:`${over.length} pot${over.length===1?'':'s'} over budget`,body:over.map(p=>p.name).join(', ')+' exceeded target this month.',type:'alert',key:'budget_'+newest.year+'_'+newest.month});
-  let totTax=0; tyMonths.forEach(h=>totTax+=cTax(h.salary||0)/12);
+  let totTax=0; tyMonths.forEach(h=>totTax+=h.source==='payslip'?payslipTotals(h.payslips).paye:cTax(h.salary||0)/12);
   const milestones=[10000,5000,2000,1000];
   for(const ms of milestones){if(totTax>=ms){out.push({icon:'ti-flag',title:'Tax milestone reached',body:`You've paid over ${fmt(ms)} in income tax this tax year (${fmt(totTax)} so far).`,type:'info',key:'tax_'+start.getFullYear()+'_'+ms});break;}}
+  const checked=sorted.filter(h=>h.source==='payslip'&&h.estimate).pop();
+  if(checked){const gap=checked.takeHome-(checked.estimate.takeHome||0);
+    if(Math.abs(gap)>5) out.push({icon:'ti-file-text',title:'Payslip differs from estimate',body:`${MS[checked.month]} take-home was ${fmt(Math.abs(gap))} ${gap<0?'less':'more'} than estimated. Likely causes: ${likelyCauses(checked)}.`,type:gap<0?'warning':'info',key:'payslip_'+checked.year+'_'+checked.month});
+  }
   const now=new Date(), pr=getPD(now.getFullYear(),now.getMonth());
   if(pr.moved) out.push({icon:'ti-calendar-event',title:'Payday moved this month',body:movedReason(pr.original)+'. You\'ll be paid '+fdl(pr.payDate)+' instead.',type:'info',key:'payday_moved_'+now.getFullYear()+'_'+now.getMonth()});
   return out;
