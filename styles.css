@@ -2916,3 +2916,67 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   .app-header #inbox-btn { grid-column: 3; grid-row: 1; justify-self: end; }
   .app-header #settings-btn, .app-header #mobile-avatar-btn, .app-header .user-name { display: none; }
 }
+
+/* ── Savings ────────────────────────────────────────────────────────────── */
+.sv-card { border-left: 3px solid var(--goal); }
+.sv-card.dragging { opacity: 0.5; }
+.sv-open { display: flex; gap: 14px; width: 100%; background: none; border: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sv-main { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.sv-figs { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.82rem; }
+.sv-tap { cursor: pointer; }
+.ring { position: relative; width: 64px; height: 64px; flex-shrink: 0; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 6; stroke-linecap: round; }
+.ring-bg { stroke: rgba(255,255,255,0.1); }
+.ring i { position: absolute; top: 14px; left: 0; right: 0; text-align: center; font-size: 1.05rem; }
+.ring span { position: absolute; top: 34px; left: 0; right: 0; text-align: center; font-size: 0.68rem; font-weight: 700; }
+.mini-chart { display: block; width: 100%; height: 70px; margin: 10px 0; fill: none; stroke-width: 2; }
+.mini-chart path { vector-effect: non-scaling-stroke; }
+.sv-actions { display: flex; gap: 8px; }
+.sv-actions .btn { flex: 1; min-height: 44px; }
+.sv-actions .sv-order { flex: 0 0 44px; }
+.sv-total { font-size: 1.8rem; font-weight: 700; }
+.sv-chart { position: relative; height: 280px; touch-action: pan-y; }
+.sv-chart-sm { height: 200px; }
+.sv-title { display: flex; align-items: center; gap: 14px; margin: 14px 0; }
+.sv-title .screen-title { padding: 0 0 4px; }
+.sv-ranges { display: flex; gap: 6px; margin-bottom: 10px; }
+.sv-ranges .btn { flex: 1; min-height: 44px; }
+.sv-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.sv-tile { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+.sv-tile span { display: block; font-size: 0.72rem; color: var(--text-secondary); }
+.sv-tile strong { font-size: 1.02rem; font-variant-numeric: tabular-nums; }
+#sv-slider { width: 100%; height: 44px; accent-color: #818cf8; }
+.sv-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.sv-buttons .btn { min-height: 44px; }
+.sv-time, .sv-adj, .sv-effect { list-style: none; }
+.sv-time button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 0; background: none; border: none; border-bottom: 1px solid var(--border); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sv-when { flex: 1; min-width: 0; font-size: 0.8rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+.sv-badge { font-size: 0.68rem; font-weight: 600; border: 1px solid currentColor; border-radius: 100px; padding: 2px 8px; white-space: nowrap; }
+.sv-payday { color: #818cf8; } .sv-deposit, .sv-transfer-in { color: #34d399; } .sv-withdrawal, .sv-transfer-out { color: #f59e0b; }
+.sv-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#sheet { position: fixed; inset: 0; z-index: 1200; display: flex; align-items: flex-end; justify-content: center; background: rgba(0,0,0,0.6); }
+.sheet { width: 100%; max-height: 88vh; overflow-y: auto; background: #111527; border: 1px solid rgba(255,255,255,0.12); border-radius: 20px 20px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 768px) { #sheet { align-items: center; } .sheet { max-width: 440px; border-radius: 16px; } }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.sheet-x { width: 44px; height: 44px; background: none; border: none; color: inherit; font-size: 1.5rem; cursor: pointer; }
+.sheet .input-field { width: 100%; min-height: 44px; }
+.sheet .btn { min-height: 44px; }
+.sv-error { color: var(--red); font-size: 0.82rem; margin: 6px 0; }
+.sv-choice { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 8px 0; cursor: pointer; }
+.sv-choice input { width: 20px; height: 20px; flex-shrink: 0; }
+.sv-choice small { display: block; color: var(--text-secondary); }
+.sv-effect { margin: 8px 0 12px; font-size: 0.86rem; line-height: 1.7; }
+.sv-swatches { border: none; display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.sv-swatches label { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.sv-swatches input { position: absolute; opacity: 0; }
+.sv-swatches span { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.08); }
+.sv-swatches input:checked + span { outline: 2px solid #fff; outline-offset: 2px; }
+.sv-swatches input:focus-visible + span { outline: 2px solid #818cf8; outline-offset: 4px; }
+.sv-adj li { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 0.86rem; }
+.sv-adj li.kept { opacity: 0.6; }
+.sv-adj-btns { display: flex; gap: 6px; }
+.sv-adj-btns .btn { flex: 1; min-height: 44px; }
+.sv-adjusted { grid-column: 1 / -1; justify-self: start; font-size: 0.72rem; font-weight: 700; color: #f59e0b; border: 1px solid currentColor; border-radius: 100px; padding: 1px 8px; }
+#undo-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(92px + env(safe-area-inset-bottom, 0px)); z-index: 6400; display: flex; align-items: center; gap: 12px; width: max-content; max-width: 92vw; padding: 8px 8px 8px 16px; border-radius: 12px; background: #1e2340; color: #fff; font-size: 0.85rem; box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
+#undo-toast button { min-height: 44px; padding: 0 14px; background: none; border: none; color: #a5b4fc; font: inherit; font-weight: 700; cursor: pointer; }

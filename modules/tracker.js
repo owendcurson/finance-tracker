@@ -6,6 +6,7 @@ import { getPD, getNextPD, movedReason, taxYearStart } from './payday.js';
 import { os, fdl, fds, ds } from './utils.js';
 import * as store from './secure-store.js';
 import { withPayslips, withExtras } from './payslip.js';
+import { regularPots } from './savings.js';
 import { renderPots, buildCatOpts, potProgressHTML, addPot as addPotToState } from './pots.js';
 import { buildAccountsBreakdown } from './history.js';
 import { addInboxItem } from './inbox.js';
@@ -71,7 +72,7 @@ export function goStep(n, { pushUrl = true } = {}) {
     c.classList.toggle('active',i===n);c.classList.toggle('done',i<n);
     const ln=$('sl'+i);if(ln)ln.classList.toggle('done',i<n);
   }
-  if (n===3) renderPots();
+  if (n===3) { renderPots(); import('./savings-ui.js').then(m => m.renderPotReview()); }
   if (pushUrl) {
     const isEdit = !!state.editingId;
     const paths = isEdit
@@ -600,7 +601,7 @@ export function loadLocal() {
     if (d.overtime)     $('overtime').value = d.overtime;
     if (d.bonus)        $('bonus').value = d.bonus;
     if (d.pots?.length) {
-      state.pots = d.pots.map(p => ({ name:p.name||'', amount:p.amount||'', account:p.account||'', target:p.target||'' }));
+      state.pots = d.pots.map(p => ({ name:p.name||'', amount:p.amount||'', account:p.account||'', target:p.target||'', ...(p.adj ? { adj:p.adj } : {}) }));
       renderPots();
     }
   }
@@ -672,6 +673,13 @@ export async function saveMonth() {
     if ((parseFloat(pot.target)||0) > 100_000) { toast(`Pot "${pot.name||'Unnamed'}" target looks too high, please check`); return; }
   }
 
+  const savings = await import('./savings-ui.js');
+  if (!savings.canSaveMonth()) {
+    goStep(3);
+    toast('Review your savings changes and tick the box before saving');
+    return;
+  }
+
   const pen = state._pen || { enabled: false, monthlyContrib: 0, employeeCost: 0, employerMonthly: 0, scheme: 'relief_at_source', schemeLabel: '' };
   const sl  = state._sl  || { enabled: false, monthlyUG: 0, monthlyPGL: 0, planLabel: '', plan: 'plan2' };
 
@@ -727,6 +735,10 @@ export async function saveMonth() {
   if (previous?.payslips?.length) entry = withPayslips(entry, previous.payslips);
   if (previous?.extraPayments?.length) entry = withExtras(entry, previous.extraPayments);
 
+  if (previous?.oneOffAdjustments) entry.oneOffAdjustments = previous.oneOffAdjustments;
+  const changes = savings.applyToEntry(entry);
+  entry = changes.entry;
+
   if (state.editingId) state.financeHistory = state.financeHistory.map(e => e.id === state.editingId ? entry : e);
   else state.financeHistory.unshift(entry);
   state.editingId = null;
@@ -734,7 +746,7 @@ export async function saveMonth() {
 
   // Save month to Firestore
   if (state.currentUser) {
-    try { await store.saveMonth(entry); }
+    try { await store.saveMonth(entry); await changes.commit(); }
     catch(e) { console.error('saveMonth Firestore write failed:', e?.code); toast(friendlyFsError(e)); }
   }
 
@@ -864,7 +876,7 @@ export function loadTemplate(id) {
   // Sentinel: prevents _checkBanner in initMP from overwriting template data
   state.editingId = '__template__';
   $('salary').value = h.salary;
-  state.pots = h.pots.map(p => ({ name:p.name||'', amount:p.amount||'', account:p.account||'', target:p.target||'' }));
+  state.pots = regularPots(h).map(p => ({ name:p.name||'', amount:p.amount||'', account:p.account||'', target:p.target||'' }));
   renderPots();
   $('work-expenses').value=''; $('miles').value=''; $('overtime').value=''; $('bonus').value='';
   $('tog-expenses').checked=false; $('tog-mileage').checked=false; $('tog-overtime').checked=false; $('tog-bonus').checked=false;
