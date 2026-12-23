@@ -1,7 +1,7 @@
 import { state } from './state.js';
 import { $, esc, fmt, emptyState } from './utils.js';
 import { MF, MS, ACCOUNT_GROUPS, ACCT_TO_GROUP, groupForPot } from './constants.js';
-import { db, doc, deleteDoc } from './firebase.js';
+import { deleteMonth } from './secure-store.js';
 import { fdl, fds, os } from './utils.js';
 import { potProgressHTML } from './pots.js';
 import { st } from './utils.js';
@@ -39,8 +39,7 @@ export async function deleteEntry(id) {
   const h=state.financeHistory.find(e=>e.id===id);if(!h)return;
   if(!confirm('Delete '+MF[h.month]+' '+h.year+'?'))return;
   state.financeHistory=state.financeHistory.filter(e=>e.id!==id);
-  import('./tracker.js').then(m=>m.persistHL());
-  if(state.currentUser){try{await deleteDoc(doc(db,'users',state.currentUser.uid,'months',String(id)));}catch(e){}}
+  if(state.currentUser){try{await deleteMonth(id);}catch(e){}}
   $('detail-modal').classList.remove('open');
   import('./dashboard.js').then(m=>m.renderDashboard());
   import('./utils.js').then(m=>m.toast('Deleted '+h.label));

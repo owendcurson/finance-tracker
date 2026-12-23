@@ -4,7 +4,7 @@ import { MF, MS, SL_PLANS } from './constants.js';
 import { cTax, cNI, gPA, cStudentLoan, parseTaxCode, cTaxWithCode } from './tax.js';
 import { getPD, getNextPD, movedReason, taxYearStart } from './payday.js';
 import { os, fdl, fds, ds } from './utils.js';
-import { db, doc, setDoc, deleteDoc, getDocs, collection } from './firebase.js';
+import * as store from './secure-store.js';
 import { renderPots, buildCatOpts, potProgressHTML, addPot as addPotToState } from './pots.js';
 import { buildAccountsBreakdown } from './history.js';
 import { addInboxItem } from './inbox.js';
@@ -563,71 +563,49 @@ export function saveLocal() {
     history: state.tcHistory || [],
   } : { enabled: false };
 
-  try {
-    localStorage.setItem('uk-finance-tracker', JSON.stringify({
-      salary: $('salary')?.value,
-      togExpenses: $('tog-expenses')?.checked,
-      togMileage:  $('tog-mileage')?.checked,
-      togOvertime: $('tog-overtime')?.checked,
-      togBonus:    $('tog-bonus')?.checked,
-      workExpenses:$('work-expenses')?.value,
-      miles:       $('miles')?.value,
-      overtime:    $('overtime')?.value,
-      bonus:       $('bonus')?.value,
-      pots: state.pots,
-    }));
-    // Only persist pension/TC/SL when enabled, avoids wiping saved prefs
-    // when the user temporarily unchecks a toggle mid-entry.
-    if (slEnabled)  localStorage.setItem('finance_sl',      JSON.stringify(slPrefs));
-    if (penEnabled) localStorage.setItem('finance_pension', JSON.stringify(penPrefs));
-    if (tcEnabled)  localStorage.setItem('finance_taxcode', JSON.stringify(tcPrefs));
-  } catch(e) {}
+  store.writePrivateSoon('draft', {
+    salary: $('salary')?.value,
+    togExpenses: $('tog-expenses')?.checked,
+    togMileage:  $('tog-mileage')?.checked,
+    togOvertime: $('tog-overtime')?.checked,
+    togBonus:    $('tog-bonus')?.checked,
+    workExpenses:$('work-expenses')?.value,
+    miles:       $('miles')?.value,
+    overtime:    $('overtime')?.value,
+    bonus:       $('bonus')?.value,
+    pots: state.pots,
+  });
+  // Only persist pension/TC/SL when enabled, avoids wiping saved prefs
+  // when the user temporarily unchecks a toggle mid-entry.
+  if (slEnabled)  store.writePrivateSoon('studentLoan', slPrefs);
+  if (penEnabled) store.writePrivateSoon('pension', penPrefs);
+  if (tcEnabled)  store.writePrivateSoon('taxCode', tcPrefs);
 }
 
-export function persistHL() { try { localStorage.setItem('finance_history', JSON.stringify(state.financeHistory)); } catch(e) {} }
-
 export function loadLocal() {
-  try {
-    const r = localStorage.getItem('uk-finance-tracker');
-    if (r) {
-      const d = JSON.parse(r);
-      if (d.salary)       $('salary').value = d.salary;
-      if (d.togExpenses)  { $('tog-expenses').checked = true;  toggleSection('expenses'); }
-      if (d.togMileage)   { $('tog-mileage').checked  = true;  toggleSection('mileage');  }
-      if (d.togOvertime)  { $('tog-overtime').checked = true;  toggleSection('overtime'); }
-      if (d.togBonus)     { $('tog-bonus').checked    = true;  toggleSection('bonus');    }
-      if (d.workExpenses) $('work-expenses').value = d.workExpenses;
-      if (d.miles)        $('miles').value = d.miles;
-      if (d.overtime)     $('overtime').value = d.overtime;
-      if (d.bonus)        $('bonus').value = d.bonus;
-      if (d.pots?.length) {
-        state.pots = d.pots.map(p => ({ name:p.name||'', amount:p.amount||'', account:p.account||'', target:p.target||'' }));
-        renderPots();
-      }
+  // Read everything first: applying prefs recalculates and saves as it goes.
+  const d = store.readPrivate('draft');
+  const sl = store.readPrivate('studentLoan');
+  const pen = store.readPrivate('pension');
+  const tc = store.readPrivate('taxCode');
+  if (d) {
+    if (d.salary)       $('salary').value = d.salary;
+    if (d.togExpenses)  { $('tog-expenses').checked = true;  toggleSection('expenses'); }
+    if (d.togMileage)   { $('tog-mileage').checked  = true;  toggleSection('mileage');  }
+    if (d.togOvertime)  { $('tog-overtime').checked = true;  toggleSection('overtime'); }
+    if (d.togBonus)     { $('tog-bonus').checked    = true;  toggleSection('bonus');    }
+    if (d.workExpenses) $('work-expenses').value = d.workExpenses;
+    if (d.miles)        $('miles').value = d.miles;
+    if (d.overtime)     $('overtime').value = d.overtime;
+    if (d.bonus)        $('bonus').value = d.bonus;
+    if (d.pots?.length) {
+      state.pots = d.pots.map(p => ({ name:p.name||'', amount:p.amount||'', account:p.account||'', target:p.target||'' }));
+      renderPots();
     }
-  } catch(e) {}
-  // Load SL prefs
-  try {
-    const slRaw = localStorage.getItem('finance_sl');
-    if (slRaw) { const sl = JSON.parse(slRaw); _applySLPrefs(sl); }
-  } catch(e) {}
-  // Load pension prefs
-  try {
-    const penRaw = localStorage.getItem('finance_pension');
-    if (penRaw) { const pen = JSON.parse(penRaw); _applyPenPrefs(pen); }
-  } catch(e) {}
-  // Load tax code prefs
-  try {
-    const tcRaw = localStorage.getItem('finance_taxcode');
-    if (tcRaw) { const tc = JSON.parse(tcRaw); _applyTCPrefs(tc); }
-  } catch(e) {}
-  // Load history
-  try {
-    const o = localStorage.getItem('uk-finance-history'), n = localStorage.getItem('finance_history');
-    if (o && !n) { localStorage.setItem('finance_history', o); localStorage.removeItem('uk-finance-history'); }
-    const h = localStorage.getItem('finance_history');
-    if (h) state.financeHistory = JSON.parse(h);
-  } catch(e) {}
+  }
+  if (sl)  _applySLPrefs(sl);
+  if (pen) _applyPenPrefs(pen);
+  if (tc)  _applyTCPrefs(tc);
 }
 
 function _applySLPrefs(sl) {
@@ -747,31 +725,11 @@ export async function saveMonth() {
   else state.financeHistory.unshift(entry);
   state.editingId = null;
   _setTrackerMode('new');
-  persistHL();
 
   // Save month to Firestore
   if (state.currentUser) {
-    try { await setDoc(doc(db, 'users', state.currentUser.uid, 'months', String(entry.id)), entry); }
-    catch(e) { console.error('saveMonth Firestore write failed:', e); toast(friendlyFsError(e)); }
-    // Persist SL/pension/taxcode settings as preferences
-    const slPrefs  = { enabled: sl.enabled, plan: sl.plan, hasPgl: sl.hasPgl, overriding: sl.overriding, overrideAmount: sl.overrideAmount };
-    const ct = document.querySelector('input[name="pen-contrib-type"]:checked')?.value || 'percentage_gross';
-    const penPrefs = {
-      enabled: pen.enabled, contribType: ct, amount: parseFloat($('pen-amount')?.value)||0,
-      schemeType: pen.scheme, employerEnabled: $('tog-pen-employer')?.checked||false,
-      employerPct: parseFloat($('pen-employer-pct')?.value)||0,
-      fixedEmployee: parseFloat($('pen-fixed-employee')?.value)||0,
-      fixedEmployer: parseFloat($('pen-fixed-employer')?.value)||0,
-    };
-    const tcEnabled = $('tog-taxcode')?.checked || false;
-    const tcPrefs = tcEnabled ? {
-      enabled: true, code: $('tc-input')?.value || '',
-      basis: document.querySelector('input[name="tc-basis"]:checked')?.value || 'cumulative',
-      history: state.tcHistory || [],
-    } : { enabled: false };
-    setDoc(doc(db, 'users', state.currentUser.uid, 'settings', 'studentLoan'), slPrefs, { merge: true }).catch(() => {});
-    setDoc(doc(db, 'users', state.currentUser.uid, 'settings', 'pension'),     penPrefs, { merge: true }).catch(() => {});
-    setDoc(doc(db, 'users', state.currentUser.uid, 'settings', 'taxCode'),     tcPrefs,  { merge: true }).catch(() => {});
+    try { await store.saveMonth(entry); }
+    catch(e) { console.error('saveMonth Firestore write failed:', e?.code); toast(friendlyFsError(e)); }
   }
 
   await addInboxItem('ti-circle-check', MF[entry.month] + ' ' + entry.year + ' saved successfully',
@@ -932,16 +890,12 @@ function _prefillEntry(h) {
   else { $('tog-bonus').checked=false; $('sec-bonus')?.classList.remove('open'); $('bonus').value=''; }
   if (h.studentLoan?.enabled) _applySLPrefs({ enabled:true, plan:h.studentLoan.plan, hasPgl:false, overriding:false });
   else { if($('tog-sl')){$('tog-sl').checked=false;} $('sec-sl')?.classList.remove('open'); }
-  // Always restore pension and tax code from localStorage; these are user-level prefs, not per-month.
-  // enabled:true goes AFTER the spread so it can't be overwritten by a stale enabled:false in storage.
-  try {
-    const penRaw = localStorage.getItem('finance_pension');
-    if (penRaw) _applyPenPrefs({ ...JSON.parse(penRaw), enabled: true });
-  } catch(e) {}
-  try {
-    const tcRaw = localStorage.getItem('finance_taxcode');
-    if (tcRaw) _applyTCPrefs({ ...JSON.parse(tcRaw), enabled: true });
-  } catch(e) {}
+  // Always restore pension and tax code from saved prefs; these are user-level prefs, not per-month.
+  // enabled:true goes AFTER the spread so it can't be overwritten by a stale enabled:false.
+  const penPrefs = store.readPrivate('pension');
+  if (penPrefs) _applyPenPrefs({ ...penPrefs, enabled: true });
+  const tcPrefs = store.readPrivate('taxCode');
+  if (tcPrefs) _applyTCPrefs({ ...tcPrefs, enabled: true });
   calc();
 }
 
@@ -1020,6 +974,33 @@ export async function exportYTDExcel() {
   window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet([['Tax Year', start.getFullYear()+'/'+String(start.getFullYear()+1).slice(2)]]), 'Summary');
   window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(rows), 'PayUnite Year to Date');
   window.XLSX.writeFile(wb, 'payunite-ytd-'+start.getFullYear()+'.xlsx');
+}
+
+// Complete backup of everything that is about to be encrypted.
+export async function exportAllExcel(data, local) {
+  await loadScript(XLSX_CDN);
+  if (!window.XLSX) throw new Error('export-unavailable');
+  const X = window.XLSX.utils, wb = X.book_new();
+  const add = (name, rows) => X.book_append_sheet(wb, X.aoa_to_sheet(rows), name);
+  const months = data.months.length ? data.months : local.months;
+  add('Months', [['Month','Pay date','Salary','Take-Home','Mileage','Outgoings','Free Money','Miles','Overtime','Bonus','Work expenses','Pension','Student loan'],
+    ...months.map(h => [MF[h.month]+' '+h.year, h.payDateLong||h.payDate, h.salary, h.takeHome, h.mileage, h.outgoings, h.freeMoney, h.miles, h.overtime, h.bonus, h.workExpenses,
+      h.pension?.enabled ? h.pension.employeeCost : 0,
+      h.studentLoan?.enabled ? (h.studentLoan.monthlyUG||0)+(h.studentLoan.monthlyPGL||0) : 0])]);
+  add('Pots', [['Month','Pot','Amount','Budget','Account'],
+    ...months.flatMap(h => (h.pots||[]).map(p => [MF[h.month]+' '+h.year, p.name, p.amount, p.target||'', p.account||'']))]);
+  add('Savings goals', [['Pot','Goal','Saved','Target','Start','Target date'],
+    ...Object.values({ ...local.goals, ...data.goals }).map(g => [g.potName, g.goalName, g.currentSaved, g.targetAmount, g.startDate, g.targetDate])]);
+  add('Notifications', [['Time','Title','Message'], ...data.inbox.map(i => [i.time, i.title, i.body])]);
+  const other = [['Setting','Field','Value']];
+  const flat = (name, value) => {
+    if (value && typeof value === 'object') Object.entries(value).forEach(([k, v]) => flat(name ? name+'.'+k : k, v));
+    else if (value !== null && value !== undefined) { const [first, ...rest] = name.split('.'); other.push([first, rest.join('.'), value]); }
+  };
+  flat('', data.settings);
+  flat('device', { payDay: local.payDay, draft: local.draft, studentLoan: local.studentLoan, pension: local.pension, taxCode: local.taxCode, budget: local.budget, costOfLiving: local.costOfLiving, benefits: local.benefits });
+  add('Settings', other);
+  window.XLSX.writeFile(wb, 'payunite-backup-'+ds(new Date())+'.xlsx');
 }
 
 export async function exportMonthPDF(id) {

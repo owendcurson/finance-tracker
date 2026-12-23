@@ -7,7 +7,7 @@
 
 import { state } from './state.js';
 import { $, fmt, esc } from './utils.js';
-import { db, doc, setDoc, getDocs, collection, deleteDoc } from './firebase.js';
+import * as store from './secure-store.js';
 import { getPD, getNextPD } from './payday.js';
 
 export function goalSlug(potName) {
@@ -21,32 +21,15 @@ export function getGoal(potName) {
 export async function saveGoal(potName, data) {
   const id = goalSlug(potName);
   state.savingsGoals[id] = { ...data, id, potName };
-  try { localStorage.setItem('finance_goals', JSON.stringify(state.savingsGoals)); } catch(e) {}
   if (state.currentUser) {
-    setDoc(doc(db, 'users', state.currentUser.uid, 'savingsGoals', id),
-      { ...data, id, potName }).catch(e => console.error('saveGoal Firestore failed:', e));
+    store.saveGoal(state.savingsGoals[id]).catch(e => console.error('saveGoal failed:', e?.code));
   }
 }
 
 export async function removeGoal(potName) {
   const id = goalSlug(potName);
   delete state.savingsGoals[id];
-  try { localStorage.setItem('finance_goals', JSON.stringify(state.savingsGoals)); } catch(e) {}
-  if (state.currentUser) {
-    deleteDoc(doc(db, 'users', state.currentUser.uid, 'savingsGoals', id)).catch(() => {});
-  }
-}
-
-export async function loadGoalsFS(uid) {
-  try {
-    const snap = await getDocs(collection(db, 'users', uid, 'savingsGoals'));
-    const goals = {};
-    snap.forEach(d => { goals[d.id] = d.data(); });
-    if (Object.keys(goals).length > 0) {
-      state.savingsGoals = goals;
-      try { localStorage.setItem('finance_goals', JSON.stringify(goals)); } catch(e) {}
-    }
-  } catch(e) { console.error('loadGoalsFS failed:', e); }
+  if (state.currentUser) store.deleteGoal(id).catch(() => {});
 }
 
 // ── Dashboard render ──────────────────────────────────────────────────────────
@@ -271,12 +254,11 @@ export function maybeShowGoalBalancePrompt() {
         saveGoal(state.savingsGoals[slug].potName, state.savingsGoals[slug]).catch(() => {});
       }
     });
-    try { localStorage.setItem('finance_goals', JSON.stringify(state.savingsGoals)); } catch(e) {}
     modal.remove();
     import('./dashboard.js').then(m => m.renderDashboard?.());
   });
 }
 
 window._removeGoal = (potName) => {
-  removeGoal(potName).then(() => renderSavingsGoals()).catch(e => console.error('removeGoal failed:', e));
+  removeGoal(potName).then(() => renderSavingsGoals()).catch(e => console.error('removeGoal failed:', e?.code));
 };

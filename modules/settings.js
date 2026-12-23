@@ -1,7 +1,7 @@
 import { state } from './state.js';
 import { $, toast } from './utils.js';
-import { APP_VERSION, EMAILJS_SERVICE, EMAILJS_TEMPLATE, EMAILJS_KEY, DEFAULT_LAYOUT, DEFAULT_WIDGETS, DEFAULT_ORDER, DEFAULT_SIZES } from './constants.js';
-import { db, doc, getDoc, setDoc } from './firebase.js';
+import { APP_VERSION, DEFAULT_LAYOUT, DEFAULT_WIDGETS, DEFAULT_ORDER, DEFAULT_SIZES } from './constants.js';
+import * as store from './secure-store.js';
 import { initBH } from './payday.js';
 
 // ── Pay day setting ───────────────────────────────────────────────────────────
@@ -18,57 +18,10 @@ export function initPDS() {
 export async function onPDC() {
   const sel = $('pay-day-select'); if (!sel) return;
   state.payDay = parseInt(sel.value) || 23;
-  localStorage.setItem('finance_payDay', state.payDay);
   initBH();
-  if (state.currentUser) {
-    try {
-      await setDoc(doc(db,'users',state.currentUser.uid,'settings','payDay'),
-        { payDay: state.payDay }, { merge: true });
-    } catch(e) {}
-  }
+  if (state.currentUser) store.writePrivate('payDay', { payDay: state.payDay }).catch(() => {});
   import('./dashboard.js').then(m => m.renderCountdown?.());
   toast('Pay day updated');
-}
-
-// ── Email notifications ───────────────────────────────────────────────────────
-export async function loadEmailPrefs() {
-  if (!state.currentUser) return;
-  try {
-    const snap = await getDoc(doc(db,'users',state.currentUser.uid,'settings','emailPrefs'));
-    if (snap.exists()) {
-      const d = snap.data();
-      state.emailPrefs.email   = d.email   || '';
-      state.emailPrefs.enabled = d.enabled || false;
-      syncEmailPrefsUI();
-    }
-  } catch(e) {}
-}
-
-function syncEmailPrefsUI() {
-  const emailEl = $('email-notif-addr');
-  const toggleEl= $('email-notif-toggle');
-  if (emailEl)  emailEl.value   = state.emailPrefs.email;
-  if (toggleEl) toggleEl.checked= state.emailPrefs.enabled;
-}
-
-export async function saveEmailPrefs() {
-  const emailEl  = $('email-notif-addr');
-  const toggleEl = $('email-notif-toggle');
-  if (!emailEl || !toggleEl) return;
-  const email   = emailEl.value.trim();
-  const enabled = toggleEl.checked;
-  if (enabled && !email.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)) {
-    toast('Please enter a valid email address');
-    return;
-  }
-  state.emailPrefs = { email, enabled };
-  if (state.currentUser) {
-    try {
-      await setDoc(doc(db,'users',state.currentUser.uid,'settings','emailPrefs'),
-        { email, enabled }, { merge: true });
-    } catch(e) {}
-  }
-  toast(enabled ? 'Email notifications enabled' : 'Email notifications disabled');
 }
 
 // ── Dashboard density (Part 4) ────────────────────────────────────────────────
@@ -81,12 +34,7 @@ export function applyDensity(val) {
 export async function setDensity(val) {
   applyDensity(val);
   localStorage.setItem('dash_density', val);
-  if (state.currentUser) {
-    try {
-      await setDoc(doc(db,'users',state.currentUser.uid,'settings','density'),
-        { density: val }, { merge: true });
-    } catch(e) {}
-  }
+  if (state.currentUser) store.savePlainSetting('density', { density: val }).catch(() => {});
 }
 
 export function initDensity() {
@@ -99,7 +47,6 @@ export function renderSettingsScreen() {
   const vEl = $('app-version'); if (vEl) vEl.textContent = APP_VERSION;
   initPDS();
   initDensity();
-  loadEmailPrefs();
   initSalCalc();
   initSavingsGoal();
 }
@@ -128,56 +75,45 @@ function initSalCalc() {
   prop.oninput = calc;
 }
 
-// ── Load all settings from Firestore ─────────────────────────────────────────
-export async function loadSettingsFS() {
-  if (!state.currentUser) return;
-  try {
-    const [pdSnap, densSnap, layoutSnap, oldDashSnap] = await Promise.all([
-      getDoc(doc(db,'users',state.currentUser.uid,'settings','payDay')),
-      getDoc(doc(db,'users',state.currentUser.uid,'settings','density')),
-      getDoc(doc(db,'users',state.currentUser.uid,'settings','dashboardLayout')),
-      getDoc(doc(db,'users',state.currentUser.uid,'settings','dashboard')),
-    ]);
-    if (pdSnap.exists()) {
-      state.payDay = pdSnap.data().payDay || 23;
-      localStorage.setItem('finance_payDay', state.payDay);
-      const sel = $('pay-day-select');
-      if (sel) sel.value = state.payDay;
-      initBH();
+// ── Apply loaded settings ────────────────────────────────────────────────────
+export function applySettings(all) {
+  if (all.payDay) {
+    state.payDay = all.payDay.payDay || 23;
+    const sel = $('pay-day-select');
+    if (sel) sel.value = state.payDay;
+  }
+  initBH();
+  if (all.density) {
+    const d = all.density.density || 'default';
+    localStorage.setItem('dash_density', d);
+    applyDensity(d);
+  }
+  if (all.dashboardLayout) {
+    const d = all.dashboardLayout;
+    if (d.widgets && Array.isArray(d.widgets)) {
+      state.dashLayout = d.widgets;
+      try { localStorage.setItem('dashboard_layout', JSON.stringify(d.widgets)); } catch(e) {}
     }
-    if (densSnap.exists()) {
-      const d = densSnap.data().density || 'default';
-      localStorage.setItem('dash_density', d);
-      applyDensity(d);
-    }
-    if (layoutSnap.exists()) {
-      const d = layoutSnap.data();
-      if (d.widgets && Array.isArray(d.widgets)) {
-        state.dashLayout = d.widgets;
-        try { localStorage.setItem('dashboard_layout', JSON.stringify(d.widgets)); } catch(e) {}
-      }
-    } else if (oldDashSnap.exists()) {
-      // Migrate from old format to new grid layout
-      const d = oldDashSnap.data();
-      const oldWidgets = d.widgets || DEFAULT_WIDGETS;
-      const oldOrder   = d.order   || DEFAULT_ORDER;
-      const oldSizes   = d.sizes   || DEFAULT_SIZES;
-      const migrated = DEFAULT_LAYOUT
-        .map(item => ({
-          ...item,
-          visible: oldWidgets[item.id] !== false,
-          colSpan: oldSizes[item.id] === 'half' ? 6 : 12,
-        }))
-        .sort((a, b) => {
-          const ai = oldOrder.indexOf(a.id), bi = oldOrder.indexOf(b.id);
-          return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
-        });
-      state.dashLayout = migrated;
-      try { localStorage.setItem('dashboard_layout', JSON.stringify(migrated)); } catch(e) {}
-      setDoc(doc(db,'users',state.currentUser.uid,'settings','dashboardLayout'),
-        { version: 1, widgets: migrated }, { merge: false }).catch(() => {});
-    }
-  } catch(e) {}
+  } else if (all.dashboard) {
+    // Migrate from old format to new grid layout
+    const d = all.dashboard;
+    const oldWidgets = d.widgets || DEFAULT_WIDGETS;
+    const oldOrder   = d.order   || DEFAULT_ORDER;
+    const oldSizes   = d.sizes   || DEFAULT_SIZES;
+    const migrated = DEFAULT_LAYOUT
+      .map(item => ({
+        ...item,
+        visible: oldWidgets[item.id] !== false,
+        colSpan: oldSizes[item.id] === 'half' ? 6 : 12,
+      }))
+      .sort((a, b) => {
+        const ai = oldOrder.indexOf(a.id), bi = oldOrder.indexOf(b.id);
+        return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
+      });
+    state.dashLayout = migrated;
+    try { localStorage.setItem('dashboard_layout', JSON.stringify(migrated)); } catch(e) {}
+    store.savePlainSetting('dashboardLayout', { version: 1, widgets: migrated }).catch(() => {});
+  }
 }
 
 // ── Salary calc in settings ───────────────────────────────────────────────────
@@ -192,4 +128,6 @@ export function initSettingsSalCalc() {
 // ── Window globals ────────────────────────────────────────────────────────────
 window._onPDC       = onPDC;
 window._setDensity  = setDensity;
-window._saveEmailPrefs = saveEmailPrefs;
+window._changePassphrase = () => import('./vault.js').then(m => m.changePassphrase());
+window._newRecoveryKey   = () => import('./vault.js').then(m => m.newRecoveryKey());
+window._lockNow          = () => import('./vault.js').then(m => m.lockNow());

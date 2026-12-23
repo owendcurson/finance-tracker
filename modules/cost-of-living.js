@@ -1,16 +1,16 @@
 import { state } from './state.js';
-import { $ } from './utils.js';
+import { $, esc } from './utils.js';
+import { readPrivate, writePrivate } from './secure-store.js';
 
 const fmt = v => '£' + Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const STORE_KEY = 'finance_col';
 
 const CATS = ['Housing','Transport','Food','Utilities','Subscriptions','Insurance','Childcare','Other'];
 
 function load() {
-  try { const r = localStorage.getItem(STORE_KEY); return r ? JSON.parse(r) : []; } catch { return []; }
+  return readPrivate('costOfLiving')?.items || [];
 }
 function save(items) {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(items)); } catch {}
+  writePrivate('costOfLiving', { items }).catch(() => {});
 }
 
 export function showCOL() {
@@ -42,7 +42,7 @@ function render() {
   const rows = items.map((item, i) => `
     <tr>
       <td>
-        <input type="text" value="${item.name}" placeholder="Item name"
+        <input type="text" value="${esc(item.name)}" placeholder="Item name"
           onchange="window._colUpdateName(${i}, this.value)"
           style="width:100%;background:none;border:none;color:var(--text);font-family:inherit;font-size:0.9rem">
       </td>

@@ -37,8 +37,7 @@ export function generateInsights() {
   if(over.length) out.push({icon:'ti-alert-triangle',title:`${over.length} pot${over.length===1?'':'s'} over budget`,body:over.map(p=>p.name).join(', ')+' exceeded target this month.',type:'alert',key:'budget_'+newest.year+'_'+newest.month});
   let totTax=0; tyMonths.forEach(h=>totTax+=cTax(h.salary||0)/12);
   const milestones=[10000,5000,2000,1000];
-  let shown=[]; try{shown=JSON.parse(localStorage.getItem('tax_milestones_'+start.getFullYear())||'[]');}catch(e){}
-  for(const ms of milestones){if(totTax>=ms){out.push({icon:'ti-flag',title:'Tax milestone reached',body:`You've paid over ${fmt(ms)} in income tax this tax year (${fmt(totTax)} so far).`,type:'info',key:'tax_'+start.getFullYear()+'_'+ms});if(!shown.includes(ms)){shown.push(ms);localStorage.setItem('tax_milestones_'+start.getFullYear(),JSON.stringify(shown));}break;}}
+  for(const ms of milestones){if(totTax>=ms){out.push({icon:'ti-flag',title:'Tax milestone reached',body:`You've paid over ${fmt(ms)} in income tax this tax year (${fmt(totTax)} so far).`,type:'info',key:'tax_'+start.getFullYear()+'_'+ms});break;}}
   const now=new Date(), pr=getPD(now.getFullYear(),now.getMonth());
   if(pr.moved) out.push({icon:'ti-calendar-event',title:'Payday moved this month',body:movedReason(pr.original)+'. You\'ll be paid '+fdl(pr.payDate)+' instead.',type:'info',key:'payday_moved_'+now.getFullYear()+'_'+now.getMonth()});
   return out;

@@ -2,6 +2,16 @@
 
 PayUnite is a UK personal finance tracker that calculates your exact take-home pay using 2026/27 HMRC tax and National Insurance rates, helps you manage monthly pots and outgoings, tracks mileage at 55p per mile, handles pension and student loan deductions, and shows your free money before every payday.
 
+## Encryption
+
+Your financial data is encrypted in your browser before it is stored. The developer cannot read it.
+
+- A random AES-256-GCM data key is generated in the browser. It is stored only wrapped: once with a key derived from your passphrase (PBKDF2-SHA256, 600,000 iterations) and once with your recovery key.
+- Lose both the passphrase and the recovery key and the data cannot be recovered.
+- Not encrypted: your sign-in email, document IDs, month dates and tax year, timestamps, notification icon/time/read status, and display preferences.
+- This protects stored data. It cannot protect against a modified copy of the app being served to you, so whoever controls hosting is still trusted.
+- Tests: `node tests/crypto.test.mjs` and `node tests/secure-store.test.mjs`.
+
 ## Features
 
 - **Accurate UK Tax Calculation** — Income tax (2026/27 bands), employee National Insurance, and personal allowance tapering above £100,000
@@ -49,8 +59,10 @@ firebase deploy --only firestore:rules
 
 The rules file is `firestore.rules`. It:
 - Restricts all data to the authenticated owner of each user document
-- Validates month documents must contain numeric `month`, `year`, and `takeHome` fields
+- Accepts only encrypted writes from a user once their migration has finished
 - Denies all unauthenticated access
+
+Publish the rules **before** deploying the app, or setup and unlock will fail.
 
 ### 3. Deploy to GitHub Pages
 
@@ -84,6 +96,9 @@ Enable Pages in your repo's **Settings → Pages**, source: `main` branch, `/ (r
     ├── insights.js         Automated spending insight generation
     ├── achievements.js     Achievement badge system
     ├── auth.js             Firebase Auth, session management
+    ├── crypto.js           Web Crypto: keys, wrapping, encrypt/decrypt
+    ├── secure-store.js     The only module that reads or writes user data
+    ├── vault.js            Setup, unlock, recovery and migration screens
     ├── firebase.js         Firebase SDK re-exports
     ├── settings.js         User settings + Firestore sync
     ├── privacy.js          Contact form + rate limiting
@@ -143,6 +158,7 @@ Also update the `<title>` and `<meta name="description">` in `index.html`.
 
 | Version | Description |
 |---|---|
+| 2.5.0 | End-to-end client-side encryption; email notification settings removed |
 | 2.1.2 | Security audit: Firestore rules, input validation, CSP, session timeout, keep-me-signed-in, rate limiting, global error handlers, JSDoc |
 | 2.1.1 | Responsive YTD cards, fluid font scaling; em dash cleanup |
 | 2.1.0 | Dashboard grid layout, drag-and-drop widget resize, layout presets, side nav |

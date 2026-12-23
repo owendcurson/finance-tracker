@@ -83,6 +83,8 @@ async function _render(path, { silent = false } = {}) {
     navigate('/', { replace: true });
     return;
   }
+  // Signed in but still locked: the unlock screen is showing, so render nothing yet.
+  if (PROTECTED.has(path) && !state.unlocked) return;
 
   if (!silent) {
     document.title = TITLES[path] || 'PayUnite';

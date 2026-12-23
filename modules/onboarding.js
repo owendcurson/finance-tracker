@@ -56,7 +56,7 @@ export function obNext() {
   if (obStep === 2) {
     const pd = parseInt($('ob-payday')?.value)||23;
     state.payDay = pd;
-    localStorage.setItem('finance_payDay', pd);
+    import('./secure-store.js').then(m => m.writePrivate('payDay', { payDay: pd }));
     import('./payday.js').then(m => m.initBH());
   }
   if (obStep === OB_STEPS) { closeOnboarding(); return; }

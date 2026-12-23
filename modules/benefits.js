@@ -1,9 +1,9 @@
 import { state } from './state.js';
-import { $ } from './utils.js';
+import { $, esc } from './utils.js';
+import { readPrivate, writePrivate } from './secure-store.js';
 
 const fmt = v => '£' + Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtK = v => '£' + (Math.abs(v) / 1000).toFixed(1) + 'k';
-const STORE_KEY = 'finance_benefits';
 
 const PRESET_BENEFITS = [
   { name: 'Employer Pension Match', category: 'Pension', value: 0, note: 'Annual employer pension contribution' },
@@ -17,13 +17,10 @@ const PRESET_BENEFITS = [
 const CATS = ['Pension','Health','Insurance','Transport','Leave','Equity','Other'];
 
 function load() {
-  try {
-    const r = localStorage.getItem(STORE_KEY);
-    return r ? JSON.parse(r) : [];
-  } catch { return []; }
+  return readPrivate('benefits')?.items || [];
 }
 function save(items) {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(items)); } catch {}
+  writePrivate('benefits', { items }).catch(() => {});
 }
 
 export function showBenefits() {
@@ -57,7 +54,7 @@ function render() {
   const rows = allItems.map((item, i) => `
     <tr>
       <td>
-        <input type="text" value="${item.name}" placeholder="Benefit name"
+        <input type="text" value="${esc(item.name)}" placeholder="Benefit name"
           onchange="window._benUpdateName(${i}, this.value)"
           style="width:100%;background:none;border:none;color:var(--text);font-family:inherit;font-size:0.9rem">
         ${item.note ? `<div style="font-size:0.75rem;color:var(--text-secondary)">${item.note}</div>` : ''}
@@ -86,7 +83,7 @@ function render() {
     <div class="metric-stat">
       <div class="stat-label">${cat}</div>
       <div class="stat-value">${fmt(total)}/yr</div>
-      ${cItems.map(i => `<div style="font-size:0.75rem;color:var(--text-secondary);margin-top:2px">${i.name}</div>`).join('')}
+      ${cItems.map(i => `<div style="font-size:0.75rem;color:var(--text-secondary);margin-top:2px">${esc(i.name)}</div>`).join('')}
     </div>
   `).join('');
 
