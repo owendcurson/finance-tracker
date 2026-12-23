@@ -133,6 +133,8 @@ var STATIC_HOSTS = ['www.gstatic.com', 'cdnjs.cloudflare.com', 'cdn.jsdelivr.net
 self.addEventListener('fetch', function(event) {
   var url = new URL(event.request.url);
   if (event.request.method !== 'GET') return;
+  // Email links carry one-time codes, so they are never cached.
+  if (url.pathname.indexOf('/auth-action') === 0) return;
   if (url.origin !== self.location.origin && STATIC_HOSTS.indexOf(url.hostname) === -1) return;
   event.respondWith(
     caches.match(event.request).then(function(cached) {
