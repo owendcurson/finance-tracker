@@ -48,7 +48,7 @@ export function showTaxYear() {
   if (!screen) return;
   screen.style.display = 'block';
   const hb = $('header-back'); if (hb) hb.style.display = 'inline-flex';
-  import('./ui.js').then(m => m.setBottomNav('dashboard'));
+  import('./ui.js').then(m => m.setBottomNav('tools'));
   const years = getAllTaxYears();
   if (_year === null && years.length) _year = years[0];
   render();

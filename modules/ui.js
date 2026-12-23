@@ -26,7 +26,7 @@ export function hideSkeleton() {
 // ── Bottom nav ────────────────────────────────────────────────────────────────
 export function setBottomNav(tab) {
   state.bottomNavActive = tab;
-  ['dashboard','tracker','history','settings','salary'].forEach(t => {
+  ['dashboard','tracker','history','settings','tools'].forEach(t => {
     $('bnav-'+t)?.classList.toggle('active', t === tab);
   });
   // Center button active state
