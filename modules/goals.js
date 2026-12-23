@@ -9,9 +9,22 @@ import { state } from './state.js';
 import { $, fmt, esc } from './utils.js';
 import * as store from './secure-store.js';
 import { getPD, getNextPD } from './payday.js';
+import * as S from './savings.js';
 
 export function goalSlug(potName) {
   return 'sg_' + (potName || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'unnamed';
+}
+
+const defaults = index => ({ now: Date.now(), index, key: Date.now().toString(36) + Math.random().toString(36).slice(2, 8) });
+
+/** The confirmed balance of a goal today. */
+export const goalBalance = g => S.balanceAt(g, state.financeHistory, S.iso(new Date()));
+
+/** Gives goals saved by earlier versions the fields they are missing. */
+export function prepareGoals() {
+  Object.values(state.savingsGoals).forEach((g, i) => {
+    if (S.ensureGoal(g, defaults(i))) store.saveGoal(g).catch(() => {});
+  });
 }
 
 export function getGoal(potName) {
@@ -21,6 +34,7 @@ export function getGoal(potName) {
 export async function saveGoal(potName, data) {
   const id = goalSlug(potName);
   state.savingsGoals[id] = { ...data, id, potName };
+  S.ensureGoal(state.savingsGoals[id], defaults(Object.keys(state.savingsGoals).length - 1));
   if (state.currentUser) {
     store.saveGoal(state.savingsGoals[id]).catch(e => console.error('saveGoal failed:', e?.code));
   }
@@ -111,7 +125,8 @@ export function renderSavingsGoals() {
   const el = $('dash-savings'); if (!el) return;
 
   const goals = Object.values(state.savingsGoals);
-  const active = goals.filter(g => (parseFloat(g.targetAmount) || 0) > 0);
+  const active = goals.filter(g => (parseFloat(g.targetAmount) || 0) > 0 && !g.archived)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
   if (!active.length) {
     el.innerHTML = `<div class="card"><div class="card-header-row"><h2>Savings Goals</h2></div>
@@ -132,7 +147,7 @@ export function renderSavingsGoals() {
   const now = new Date();
 
   const cards = active.map(g => {
-    const saved   = parseFloat(g.currentSaved) || 0;
+    const saved   = goalBalance(g);
     const target  = parseFloat(g.targetAmount) || 0;
     const pct     = Math.min(100, target > 0 ? (saved / target) * 100 : 0);
     const remaining = Math.max(0, target - saved);
@@ -170,7 +185,7 @@ export function renderSavingsGoals() {
 
     const projectedSaved = monthly > 0 ? Math.min(target, saved + monthly) : null;
 
-    return `<div class="goal-card">
+    return `<div class="goal-card sv-tap" role="link" tabindex="0" aria-label="Open ${esc(g.goalName || g.potName)}" data-key="${esc(g.key || '')}" onclick="window._openGoal(event, this.dataset.key)" onkeydown="if(event.key==='Enter')window._openGoal(event, this.dataset.key)">
       <div class="goal-card-top">
         <div>
           <div class="goal-name">${esc(g.goalName || g.potName)}</div>
@@ -204,6 +219,7 @@ export function renderSavingsGoals() {
   el.innerHTML = `<div class="card">
     <div class="card-header-row">
       <h2>Savings Goals</h2>
+      <button class="btn btn-sm btn-outline" onclick="window._go('/savings')">View all</button>
     </div>
     <p class="goals-summary-line">${active.length} active goal${active.length!==1?'s':''} &middot; ${fmt(totalMonthly)}/month &middot; ${fmt(totalTarget)} total target</p>
     ${cards}
@@ -223,7 +239,7 @@ export function maybeShowGoalBalancePrompt() {
       <div class="goal-balance-name">${esc(g.goalName || g.potName)}</div>
       <div class="input-wrap"><span class="prefix">&pound;</span>
         <input type="number" class="has-prefix" min="0" step="10" placeholder="0"
-          value="${parseFloat(g.currentSaved) || ''}"
+          value="${goalBalance(g) || ''}"
           data-slug="${esc(goalSlug(g.potName))}"
           style="width:120px">
       </div>
@@ -251,6 +267,7 @@ export function maybeShowGoalBalancePrompt() {
       const slug = inp.dataset.slug;
       if (state.savingsGoals[slug]) {
         state.savingsGoals[slug].currentSaved = parseFloat(inp.value) || 0;
+        state.savingsGoals[slug].baselineAt = Date.now();
         saveGoal(state.savingsGoals[slug].potName, state.savingsGoals[slug]).catch(() => {});
       }
     });
@@ -259,6 +276,9 @@ export function maybeShowGoalBalancePrompt() {
   });
 }
 
+window._openGoal = (event, key) => { if (!event.target.closest('button')) window._go('/savings/' + key); };
+
 window._removeGoal = (potName) => {
+  if (!confirm(`Remove the goal for ${potName} and its transactions?`)) return;
   removeGoal(potName).then(() => renderSavingsGoals()).catch(e => console.error('removeGoal failed:', e?.code));
 };

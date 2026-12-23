@@ -58,7 +58,7 @@ const NAV_TAB = {
   '/edit-month':     'tracker',
   '/history':        'history',
   '/settings':       'settings',
-  '/savings':        'dashboard',
+  '/savings':        'tools',
   '/insights':       'dashboard',
   '/achievements':   'dashboard',
   '/tools':          'tools',
@@ -90,14 +90,16 @@ function _showScreen(id, showBack = false) {
   if (back) back.style.display = showBack ? 'inline-flex' : 'none';
 }
 
+const isProtected = path => PROTECTED.has(path) || path.startsWith('/savings/');
+
 async function _render(path, { silent = false } = {}) {
   // Auth guard for protected routes
-  if (PROTECTED.has(path) && !state.currentUser) {
+  if (isProtected(path) && !state.currentUser) {
     navigate('/', { replace: true });
     return;
   }
   // Signed in but still locked: the unlock screen is showing, so render nothing yet.
-  if (PROTECTED.has(path) && !state.unlocked) return;
+  if (isProtected(path) && !state.unlocked) return;
 
   if (!silent) {
     document.title = TITLES[path] || 'PayUnite';
@@ -108,9 +110,11 @@ async function _render(path, { silent = false } = {}) {
   }
 
   // Screens that other modules don't know to close.
-  ['history-screen', 'tools-screen', 'salary-screen', 'payslip-screen'].forEach(id => {
+  ['history-screen', 'tools-screen', 'salary-screen', 'payslip-screen', 'savings-screen'].forEach(id => {
     const el = document.getElementById(id); if (el) el.style.display = 'none';
   });
+
+  if (state.unlocked) import('./savings-ui.js').then(m => m.closeSheet());
 
   // Anything read from a payslip is forgotten on leaving those screens.
   if (!path.startsWith('/payslips/') && state.unlocked) import('./payslip-ui.js').then(m => m.leave());
@@ -165,12 +169,10 @@ async function _render(path, { silent = false } = {}) {
       _showScreen('salary-screen', true);
       (await import('./settings.js')).initSalCalc();
       break;
-    case '/savings': {
-      const d = await import('./dashboard.js');
-      await d.showDashboard();
-      setTimeout(() => document.getElementById('dash-savings')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+    case '/savings':
+      _showScreen('savings-screen', true);
+      (await import('./savings-ui.js')).showOverview();
       break;
-    }
     case '/insights': {
       const d = await import('./dashboard.js');
       await d.showDashboard();
@@ -208,7 +210,10 @@ async function _render(path, { silent = false } = {}) {
       (await import('./legal.js')).showTerms();
       break;
     default:
-      if (path.startsWith('/history/')) {
+      if (path.startsWith('/savings/')) {
+        _showScreen('savings-screen', true);
+        (await import('./savings-ui.js')).showGoal(path.slice('/savings/'.length));
+      } else if (path.startsWith('/history/')) {
         // History detail — go to history and highlight
         navigate('/history', { replace: true });
       } else if (path !== '/') {
@@ -246,7 +251,7 @@ export function initRouter() {
   // store it so auth can pick it up after sign-in
   const initialPath = _getPath();
   if (initialPath !== '/') {
-    if (PROTECTED.has(initialPath)) {
+    if (isProtected(initialPath)) {
       state._pendingRoute = initialPath;
     } else {
       // Public route (e.g. /privacy-policy, /terms) — render immediately
@@ -262,7 +267,7 @@ export function initRouter() {
 export function resolvePendingRoute() {
   const current = _getPath();
   // Public page rendered before auth resolved — re-render now that app is visible
-  if (!PROTECTED.has(current) && current !== '/') {
+  if (!isProtected(current) && current !== '/') {
     state._pendingRoute = null;
     _render(current);
     return;

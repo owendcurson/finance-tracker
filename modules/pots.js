@@ -1,6 +1,7 @@
 import { state } from './state.js';
 import { $, esc, fmt } from './utils.js';
 import { ACCOUNT_GROUPS, ALL_ACCOUNTS, SAVINGS_CATS } from './constants.js';
+import { balanceAt, iso } from './savings.js';
 
 export function buildCatOpts(sel) {
   let o = `<option value="">No account</option><option value="Direct Payment"${sel==='Direct Payment'?' selected':''}>Direct Payment</option>`;
@@ -69,7 +70,7 @@ function goalPanelHTML(p, i) {
     </div>`;
   }
 
-  const saved      = parseFloat(goal.currentSaved) || 0;
+  const saved      = balanceAt(goal, state.financeHistory, iso(new Date()));
   const target     = parseFloat(goal.targetAmount) || 0;
   const remaining  = Math.max(0, target - saved);
   const pct        = target > 0 ? Math.min(100, (saved / target) * 100) : 0;
@@ -96,7 +97,7 @@ function goalPanelHTML(p, i) {
     <div class="goal-fields">
       <div class="goal-field-grid">
         <div class="field" style="margin-bottom:8px"><label style="font-size:0.8rem">Goal name</label><input type="text" placeholder="e.g. Holiday to Japan" value="${esc(goal.goalName||goal.potName)}" oninput="window._updateGoal(${i},'goalName',this.value)" style="font-size:0.85rem"></div>
-        <div class="field" style="margin-bottom:8px"><label style="font-size:0.8rem">Amount already saved</label><div class="input-wrap"><span class="prefix">&pound;</span><input type="number" class="has-prefix" placeholder="0" min="0" step="10" value="${goal.currentSaved||''}" oninput="window._updateGoal(${i},'currentSaved',parseFloat(this.value)||0)" style="font-size:0.85rem"></div></div>
+        <div class="field" style="margin-bottom:8px"><label style="font-size:0.8rem">Amount already saved</label><div class="input-wrap"><span class="prefix">&pound;</span><input type="number" class="has-prefix" placeholder="0" min="0" step="10" value="${saved||''}" oninput="window._updateGoal(${i},'currentSaved',parseFloat(this.value)||0)" style="font-size:0.85rem"></div></div>
         <div class="field" style="margin-bottom:8px"><label style="font-size:0.8rem">Target amount</label><div class="input-wrap"><span class="prefix">&pound;</span><input type="number" class="has-prefix" placeholder="0" min="0" step="100" value="${goal.targetAmount||''}" oninput="window._updateGoal(${i},'targetAmount',parseFloat(this.value)||0)" style="font-size:0.85rem"></div></div>
         <div class="field" style="margin-bottom:8px"><label style="font-size:0.8rem">Target date <span style="font-weight:400;color:var(--text-secondary)">(DD/MM/YYYY)</span></label><input type="text" inputmode="numeric" placeholder="DD/MM/YYYY" value="${isoToDisplay(goal.targetDate||'')}" onchange="window._goalDateChange(${i},this.value)" style="width:100%;font-size:0.85rem;background:var(--input);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 10px;color:var(--text)"></div>
       </div>
@@ -110,6 +111,7 @@ function goalPanelHTML(p, i) {
 export function renderPots() {
   const h = state.pots.map((p, i) =>
     `<div class="pot-row">
+      ${p.adj ? `<span class="sv-adjusted">Adjusted ${p.adj < 0 ? '−' : '+'}${fmt(p.adj)}</span>` : ''}
       <input type="text" placeholder="Pot name" value="${esc(p.name)}" oninput="window._uP(${i},'name',this.value)">
       <div class="input-wrap"><span class="prefix">£</span>
         <input type="number" class="has-prefix" placeholder="0" min="0" step="10" value="${p.amount}" oninput="window._uP(${i},'amount',this.value)">
@@ -159,6 +161,7 @@ window._updateGoal = (i, field, value) => {
   const slug = goalSlug(pot.name);
   if (state.savingsGoals[slug]) {
     state.savingsGoals[slug][field] = value;
+    if (field === 'currentSaved') state.savingsGoals[slug].baselineAt = Date.now();
     import('./goals.js').then(m => m.saveGoal(pot.name, state.savingsGoals[slug])).catch(() => {});
       // Do NOT call renderPots() here — it destroys the input DOM and steals focus mid-typing
   }

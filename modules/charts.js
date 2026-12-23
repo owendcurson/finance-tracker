@@ -6,7 +6,7 @@ import { chartTextColor, chartGridColor, chartZeroColor } from './theme.js';
 
 const CHART_CDN = 'https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js';
 let _chartJsLoad = null;
-function loadChartJS() {
+export function loadChartJS() {
   if (window.Chart) return Promise.resolve();
   if (_chartJsLoad) return _chartJsLoad;
   _chartJsLoad = new Promise((resolve, reject) => {

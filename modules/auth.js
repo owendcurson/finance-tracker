@@ -109,6 +109,7 @@ async function openUserData(uid) {
   if (!data.months.length) tracker.loadLocal();
   state.fsSynced = true;
   state.unlocked = true;
+  (await import('./goals.js')).prepareGoals();
   const { updateInboxBadge } = await import('./inbox.js');
   updateInboxBadge();
   if (data.offline) toast('Showing cached data. Could not connect to sync.');

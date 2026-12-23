@@ -11,6 +11,14 @@
 <meta name="theme-color" content="#0d1b2a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>
+  // Keeps relative file paths working on addresses such as /savings/abc.
+  (function () {
+    var base = document.createElement('base');
+    base.href = location.hostname === 'owendcurson.github.io' ? '/finance-tracker/' : '/';
+    document.head.appendChild(base);
+  })();
+</script>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" type="image/svg+xml" href="https://payunite.co.uk/assets/logo-mark.svg">
 <link rel="apple-touch-icon" href="https://payunite.co.uk/assets/logo-mark-app-icon.svg">
@@ -514,6 +522,7 @@
         <div class="card">
           <h2>Monthly Pots</h2>
           <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:14px">Add your regular monthly outgoings. Assign each to an account for payday planning.</p>
+          <div id="pot-review"></div>
           <div id="pots-list"></div>
           <button class="btn btn-outline" id="add-pot-btn" onclick="window._addPot()">+ Add Pot</button>
         </div>
@@ -644,6 +653,11 @@
           <span class="tools-card-body"><span class="tools-card-label">Salary calculator</span><span class="tools-card-desc">Compare take-home pay on two salaries</span></span>
           <i class="ti ti-chevron-right tools-card-arrow"></i>
         </button>
+        <button class="tools-card" onclick="window._go('/savings')">
+          <span class="tools-card-icon"><i class="ti ti-pig-money"></i></span>
+          <span class="tools-card-body"><span class="tools-card-label">Savings goals</span><span class="tools-card-desc">Track, add and move money</span></span>
+          <i class="ti ti-chevron-right tools-card-arrow"></i>
+        </button>
         <button class="tools-card" onclick="window._go('/budget')">
           <span class="tools-card-icon"><i class="ti ti-target"></i></span>
           <span class="tools-card-body"><span class="tools-card-label">Budget planner</span><span class="tools-card-desc">Set monthly spending targets</span></span>
@@ -690,6 +704,10 @@
 
   <div id="payslip-screen" class="screen">
     <div class="container" id="payslip-content"></div>
+  </div>
+
+  <div id="savings-screen" class="screen">
+    <div class="container" id="savings-content"></div>
   </div>
 
   <!-- Tax Year Summary screen -->
