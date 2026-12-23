@@ -297,6 +297,35 @@ async function requireVerifiedEmail() {
 }
 
 // ── About you ────────────────────────────────────────────────────────────────
+function profileProblem(first, last, username) {
+  if (!first || !last) return 'Enter your first and second name.';
+  if (first.length > 40 || last.length > 40) return 'Names can be up to 40 characters.';
+  if (username && !/^[A-Za-z0-9_.-]{3,20}$/.test(username)) return 'A username is 3 to 20 letters, numbers, dots, dashes or underscores.';
+  return '';
+}
+
+/** @returns {{first: string, last: string, username: string}} What Settings shows */
+export function readProfile() {
+  const [first = '', ...rest] = (auth.currentUser?.displayName || '').split(/\s+/);
+  return { first, last: rest.join(' '), username: store.readPrivate('profile')?.username || '' };
+}
+
+/**
+ * Saves changes made in Settings.
+ * @returns {Promise<{error: string}|{name: string}>}
+ */
+export async function saveProfile({ first, last, username }) {
+  const error = profileProblem(first, last, username);
+  if (error) return { error };
+  try {
+    await updateProfile(auth.currentUser, { displayName: `${first} ${last}` });
+    await store.writePrivate('profile', { username });
+  } catch (e) {
+    return { error: 'Could not save. Check your connection and try again.' };
+  }
+  return { name: username || `${first} ${last}` };
+}
+
 // Asked once, before setup. The name goes on the sign-in account; the username
 // is encrypted with the rest of the data.
 function askProfile() {
@@ -315,8 +344,8 @@ function askProfile() {
     q(root, 'form').addEventListener('submit', async e => {
       e.preventDefault();
       const [given, family, username] = ['first', 'last', 'username'].map(n => q(root, `[name="${n}"]`).value.trim());
-      if (!given || !family) return fail(root, 'Enter your first and second name.');
-      if (username && !/^[A-Za-z0-9_.-]{3,20}$/.test(username)) return fail(root, 'A username is 3 to 20 letters, numbers, dots, dashes or underscores.');
+      const problem = profileProblem(given, family, username);
+      if (problem) return fail(root, problem);
       fail(root, '');
       try {
         await busy(q(root, '.auth-submit'), 'Saving…', () => updateProfile(auth.currentUser, { displayName: `${given} ${family}` }));

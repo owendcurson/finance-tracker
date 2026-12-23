@@ -574,6 +574,18 @@
         </div>
       </div>
 
+      <!-- About you -->
+      <div class="card">
+        <h2>About you</h2>
+        <form id="profile-form">
+          <div class="field"><label for="profile-first">First name</label><input id="profile-first" class="input-field" maxlength="40" autocomplete="given-name"></div>
+          <div class="field"><label for="profile-last">Second name</label><input id="profile-last" class="input-field" maxlength="40" autocomplete="family-name"></div>
+          <div class="field"><label for="profile-username">Username (optional)</label><input id="profile-username" class="input-field" maxlength="20" autocomplete="nickname" autocapitalize="none"></div>
+          <p id="profile-error" role="alert" style="color:var(--red);font-size:0.82rem;margin-bottom:8px"></p>
+          <button class="btn btn-primary" style="width:100%">Save changes</button>
+        </form>
+      </div>
+
       <!-- Payslips -->
       <div class="card">
         <h2>Payslips</h2>
