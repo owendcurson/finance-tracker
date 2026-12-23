@@ -7,7 +7,7 @@
 import * as C from './crypto.js';
 import * as store from './secure-store.js';
 import { auth, googleProvider, microsoftProvider, EmailAuthProvider,
-         reauthenticateWithCredential, reauthenticateWithPopup } from './firebase.js';
+         reauthenticateWithCredential, reauthenticateWithPopup, deleteUser } from './firebase.js';
 
 const MIN_LENGTH = 12;
 let _uid = null;
@@ -322,7 +322,7 @@ async function recover() {
   return true;
 }
 
-// Erasing is irreversible, so being signed in is not enough: the user proves
+// Deleting is irreversible, so being signed in is not enough: the user proves
 // again that the account is theirs, the same way they signed in.
 function identityCheck() {
   const user = auth.currentUser;
@@ -330,14 +330,13 @@ function identityCheck() {
   if (ids.includes('password')) {
     return {
       field: '<input class="auth-input" type="password" name="password" placeholder="Your account password" autocomplete="current-password" aria-label="Account password">',
-      label: 'Erase all my data',
       run: root => reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, q(root, '[name="password"]').value)),
     };
   }
   const google = ids.includes('google.com');
   return {
     field: '',
-    label: `Confirm with ${google ? 'Google' : 'Microsoft'} and erase`,
+    label: `Confirm with ${google ? 'Google' : 'Microsoft'} and delete`,
     // Called straight from the click so the browser allows the popup.
     run: () => reauthenticateWithPopup(user, google ? googleProvider : microsoftProvider),
   };
@@ -352,15 +351,16 @@ function identityError(code) {
   return 'Could not confirm your identity. Check your connection and try again.';
 }
 
-// Returns true once everything encrypted has been erased.
-function lostBoth() {
+// Type DELETE and sign in again, then run the irreversible work.
+// Resolves false if the user goes back.
+function confirmDestructive({ title, sub, action, work }) {
   return new Promise(resolve => {
     const check = identityCheck();
-    const root = show('Erase and start again', 'Without your passphrase or recovery key your data cannot be recovered by anyone. You can permanently erase it and start fresh.', `
+    const root = show(title, sub, `
       <form>
         ${check.field}
         <input class="auth-input" name="word" autocomplete="off" placeholder="Type DELETE to confirm" aria-label="Type DELETE to confirm">
-        <button class="auth-submit vault-danger">${check.label}</button>
+        <button class="auth-submit vault-danger">${check.label || action}</button>
       </form>
       <button type="button" class="vault-link" data-act="back">Back</button>`);
     q(root, '[data-act="back"]').addEventListener('click', () => resolve(false));
@@ -373,12 +373,40 @@ function lostBoth() {
       try { await busy(btn, 'Checking…', () => confirmed); }
       catch (err) { return fail(root, identityError(err?.code)); }
       try {
-        await busy(btn, 'Erasing…', () => store.eraseData());
-        await forgetKey(_uid);
+        await busy(btn, 'Deleting…', work);
         resolve(true);
-      } catch (err) { fail(root, 'Could not erase. Check your connection and try again.'); }
+      } catch (err) {
+        console.error('delete failed:', err?.code);
+        fail(root, 'Could not finish. Check your connection and try again.');
+      }
     });
   });
+}
+
+// Returns true once everything encrypted has been erased.
+const lostBoth = () => confirmDestructive({
+  title: 'Erase and start again',
+  sub: 'Without your passphrase or recovery key your data cannot be recovered by anyone. You can permanently erase it and start fresh.',
+  action: 'Erase all my data',
+  work: async () => { await store.eraseData(); await forgetKey(_uid); },
+});
+
+/** Deletes all of the user's data, then the account itself. */
+export async function deleteAccountFlow() {
+  const user = auth.currentUser;
+  if (!user) return;
+  const done = await confirmDestructive({
+    title: 'Delete your account',
+    sub: 'This permanently deletes your account and all its data. It cannot be undone.',
+    action: 'Delete my account',
+    work: async () => {
+      await store.eraseData({ everything: true });
+      await forgetKey(user.uid);
+      await deleteUser(user);
+      localStorage.clear();
+    },
+  });
+  if (!done) close();
 }
 
 /**

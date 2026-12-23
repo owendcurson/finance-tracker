@@ -7,8 +7,7 @@ import { auth,
          setPersistence, browserLocalPersistence, browserSessionPersistence } from './firebase.js';
 import { initBH } from './payday.js';
 import { applySettings } from './settings.js';
-import { unlock, loadData, wipe } from './vault.js';
-import * as store from './secure-store.js';
+import { unlock, loadData, wipe, deleteAccountFlow } from './vault.js';
 import { navigate, resolvePendingRoute } from './router.js';
 
 // ── Session inactivity timeout (60 minutes) ───────────────────────────────────
@@ -234,24 +233,7 @@ export async function sendReset() {
 
 export async function deleteAccount() {
   if (!state.currentUser) return;
-  // Firebase only deletes recently signed-in accounts, so check before erasing data.
-  const signedInAt = Date.parse(state.currentUser.metadata?.lastSignInTime || 0);
-  if (Date.now() - signedInAt > 4 * 60 * 1000) {
-    toast('For security, sign out, sign back in, then delete your account.');
-    return;
-  }
-  if (!confirm('Delete your account and all data permanently? This cannot be undone.')) return;
-  try {
-    const user = state.currentUser;
-    await store.eraseData({ everything: true });
-    await wipe(user.uid);
-    await deleteUser(user);
-    localStorage.clear();
-    toast('Account deleted');
-  } catch(e) {
-    console.error('deleteAccount failed:', e?.code);
-    toast('Could not delete account. Please sign out and sign back in, then try again.');
-  }
+  await deleteAccountFlow();
 }
 
 /**
