@@ -6,10 +6,10 @@
 
 import * as C from './crypto.js';
 import * as store from './secure-store.js';
+import { MIN_LENGTH, passphraseProblems } from './passphrase.js';
 import { auth, googleProvider, microsoftProvider, EmailAuthProvider,
          reauthenticateWithCredential, reauthenticateWithPopup, deleteUser } from './firebase.js';
 
-const MIN_LENGTH = 12;
 let _uid = null;
 let _keys = null;
 
@@ -64,45 +64,63 @@ async function busy(btn, label, work) {
 }
 
 // ── Passphrase fields ────────────────────────────────────────────────────────
-function strength(p) {
-  const variety = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter(r => r.test(p)).length;
-  const unique = new Set(p).size;
-  if (p.length < MIN_LENGTH || unique < 6) return { score: p ? 1 : 0, label: p ? 'Too weak' : '' };
-  const points = (p.length >= 16) + (p.length >= 20) + (variety >= 3) + (p.trim().split(/\s+/).length >= 4);
-  return points >= 2 ? { score: 4, label: 'Strong' } : points === 1 ? { score: 3, label: 'Good' } : { score: 2, label: 'Fair' };
+const usesPassword = () => (auth.currentUser?.providerData || []).some(p => p.providerId === 'password');
+const personal = accountPassword => ({ name: auth.currentUser?.displayName || '', email: auth.currentUser?.email || '', accountPassword });
+
+function strength(pass, who) {
+  if (!pass) return { score: 0, label: '' };
+  const problems = passphraseProblems(pass, who);
+  if (problems.length) return { score: 1, label: 'Needs: ' + problems.join(', ') };
+  return pass.length >= 20 ? { score: 4, label: 'Strong' } : pass.length >= 16 ? { score: 3, label: 'Good' } : { score: 2, label: 'Fair. Longer is stronger.' };
 }
 
-const newPassFields = `
-  <input class="auth-input" type="password" name="pass" placeholder="New passphrase (12+ characters)" autocomplete="new-password" aria-label="New passphrase">
-  <div class="vault-meter"><i></i></div><div class="vault-meter-label"></div>
+// Email accounts also give their account password so the two can be compared here
+// on the device. The passphrase itself is never sent anywhere.
+const newPassFields = () => `
+  ${usesPassword() ? '<input class="auth-input" type="password" name="account" placeholder="Your account password (to check they differ)" autocomplete="current-password" aria-label="Account password">' : ''}
+  <input class="auth-input" type="password" name="pass" placeholder="New passphrase" autocomplete="new-password" aria-label="New passphrase">
+  <div class="vault-meter"><i></i></div><div class="vault-meter-label" aria-live="polite"></div>
   <input class="auth-input" type="password" name="confirm" placeholder="Confirm passphrase" autocomplete="new-password" aria-label="Confirm passphrase">
-  <p class="vault-note">Use a passphrase different from your account password. A few unrelated words works well.</p>`;
+  <p class="vault-note">At least ${MIN_LENGTH} characters with a capital, a lower case letter, a number and a symbol. Do not use your name, email or account password.</p>`;
 
 function wireMeter(root) {
   const input = q(root, '[name="pass"]');
-  input.addEventListener('input', () => {
-    const s = strength(input.value);
+  const update = () => {
+    const s = strength(input.value, personal(q(root, '[name="account"]')?.value));
     q(root, '.vault-meter i').dataset.score = s.score;
     q(root, '.vault-meter-label').textContent = s.label;
-  });
+  };
+  input.addEventListener('input', update);
+  q(root, '[name="account"]')?.addEventListener('input', update);
 }
 
-function readNewPass(root) {
+// Resolves to the accepted passphrase, or null after showing why it was refused.
+async function readNewPass(root) {
   const pass = q(root, '[name="pass"]').value;
-  if (pass.length < MIN_LENGTH) { fail(root, `Use at least ${MIN_LENGTH} characters.`); return null; }
-  if (strength(pass).score < 2) { fail(root, 'That passphrase is too easy to guess.'); return null; }
+  const account = q(root, '[name="account"]')?.value;
+  if (usesPassword() && !account) { fail(root, 'Enter your account password.'); return null; }
+  const problems = passphraseProblems(pass, personal(account));
+  if (problems.length) { fail(root, 'Your passphrase needs: ' + problems.join(', ') + '.'); return null; }
   if (pass !== q(root, '[name="confirm"]').value) { fail(root, 'Passphrases do not match.'); return null; }
   fail(root, '');
+  if (usesPassword()) {
+    // Confirms the account password is the real one, so the comparison means something.
+    const user = auth.currentUser;
+    try {
+      await busy(q(root, '.auth-submit'), 'Checking…', () => reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, account)));
+    } catch (err) { fail(root, identityError(err?.code)); return null; }
+  }
   return pass;
 }
 
 function askNewPassphrase(title, sub) {
   return new Promise(resolve => {
-    const root = show(title, sub, `<form>${newPassFields}<button class="auth-submit">Continue</button></form>${signOutLink}`);
+    const root = show(title, sub, `<form>${newPassFields()}<button class="auth-submit">Continue</button></form>${signOutLink}`);
     wireMeter(root); wireSignOut(root);
-    q(root, 'form').addEventListener('submit', e => {
+    q(root, 'form').addEventListener('submit', async e => {
       e.preventDefault();
-      const pass = readNewPass(root);
+      if (q(root, '.auth-submit').disabled) return;
+      const pass = await readNewPass(root);
       if (pass) resolve(pass);
     });
   });
@@ -528,7 +546,7 @@ function askCurrent(title, sub, withNew) {
     const root = show(title, sub, `
       <form>
         <input class="auth-input" type="password" name="current" placeholder="Current passphrase" autocomplete="current-password" aria-label="Current passphrase">
-        ${withNew ? newPassFields : ''}
+        ${withNew ? newPassFields() : ''}
         <button class="auth-submit">Continue</button>
       </form>
       <button type="button" class="vault-link" data-act="cancel">Cancel</button>`);
@@ -536,7 +554,7 @@ function askCurrent(title, sub, withNew) {
     q(root, '[data-act="cancel"]').addEventListener('click', () => resolve(null));
     q(root, 'form').addEventListener('submit', async e => {
       e.preventDefault();
-      const pass = withNew ? readNewPass(root) : null;
+      const pass = withNew ? await readNewPass(root) : null;
       if (withNew && !pass) return;
       const current = q(root, '[name="current"]').value;
       await busy(q(root, '.auth-submit'), 'Checking…', async () => {
