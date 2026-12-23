@@ -8,7 +8,8 @@ import * as C from './crypto.js';
 import * as store from './secure-store.js';
 import { MIN_LENGTH, passphraseProblems } from './passphrase.js';
 import { auth, googleProvider, microsoftProvider, EmailAuthProvider,
-         reauthenticateWithCredential, reauthenticateWithPopup, deleteUser, updateProfile } from './firebase.js';
+         reauthenticateWithCredential, reauthenticateWithPopup, deleteUser, updateProfile,
+         sendEmailVerification } from './firebase.js';
 
 let _uid = null;
 let _keys = null;
@@ -211,6 +212,88 @@ async function loadRemembered() {
   if (saved.createdAt !== _keys.createdAt) { await forgetKey(_uid); return false; }
   C.setDataKey(saved.key);
   return true;
+}
+
+// ── Verified email ───────────────────────────────────────────────────────────
+// Only email-and-password accounts need it; Google and Microsoft have already
+// proved the address.
+function needsVerification() {
+  const user = auth.currentUser;
+  const ids = (user?.providerData || []).map(p => p.providerId);
+  return !!user && !user.emailVerified && ids.every(id => id === 'password');
+}
+
+// Picks up a click made on the link in another tab or on another device.
+async function refreshVerified() {
+  await auth.currentUser.reload();
+  if (needsVerification()) return false;
+  await auth.currentUser.getIdToken(true); // so the server sees it too
+  return true;
+}
+
+// Resolves 'verified' or 'delete'.
+function askVerify() {
+  return new Promise(resolve => {
+    const user = auth.currentUser;
+    const root = show('Check your email', 'Verify your email address to continue.', `
+      <p class="vault-note vault-email"></p>
+      <button type="button" class="auth-submit" data-act="check">I've verified my email</button>
+      <button type="button" class="vault-link" data-act="resend">Send the email again</button>
+      <button type="button" class="vault-link" data-act="delete">Wrong address? Delete this account</button>
+      ${signOutLink}`);
+    wireSignOut(root);
+    q(root, '.vault-email').textContent = `We sent a link to ${user.email}. Check your junk folder too.`;
+
+    const finish = result => { document.removeEventListener('visibilitychange', onReturn); resolve(result); };
+    const onReturn = async () => {
+      if (document.visibilityState !== 'visible' || !q(root, '[data-act="check"]')) return;
+      try { if (await refreshVerified()) finish('verified'); } catch (e) {}
+    };
+    document.addEventListener('visibilitychange', onReturn);
+
+    const send = async () => {
+      try {
+        await sendEmailVerification(user);
+        sessionStorage.setItem('pu_verify_sent', user.uid);
+        fail(root, '');
+        return true;
+      } catch (err) {
+        fail(root, err?.code === 'auth/too-many-requests'
+          ? 'Too many emails requested. Wait a few minutes and try again.'
+          : 'Could not send the email. Check your connection and try again.');
+        return false;
+      }
+    };
+    // Once per session, so reloading the page does not send another.
+    if (sessionStorage.getItem('pu_verify_sent') !== user.uid) send();
+
+    q(root, '[data-act="resend"]').addEventListener('click', async e => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      if (await send()) btn.textContent = 'Email sent';
+      setTimeout(() => { btn.disabled = false; btn.textContent = 'Send the email again'; }, 30000);
+    });
+    q(root, '[data-act="check"]').addEventListener('click', async e => {
+      fail(root, '');
+      await busy(e.currentTarget, 'Checking…', async () => {
+        try {
+          if (await refreshVerified()) finish('verified');
+          else fail(root, 'Not verified yet. Click the link in the email, then try again.');
+        } catch (err) { fail(root, 'Could not check. Check your connection and try again.'); }
+      });
+    });
+    q(root, '[data-act="delete"]').addEventListener('click', () => finish('delete'));
+  });
+}
+
+async function requireVerifiedEmail() {
+  if (!needsVerification()) return;
+  // The stored sign-in may be older than the click on the link.
+  try { if (await refreshVerified()) return; } catch (e) {}
+  while (await askVerify() === 'delete') {
+    await deleteAccountFlow();
+    if (!auth.currentUser) await new Promise(() => {}); // the page is reloading
+  }
 }
 
 // ── About you ────────────────────────────────────────────────────────────────
@@ -477,6 +560,7 @@ export async function unlock(uid) {
   _username = '';
   C.lock();
   store.open(uid);
+  await requireVerifiedEmail();
   for (;;) {
     _keys = await retrying(() => store.getKeys());
     if (!_keys) { await askProfile(); await setup(); break; }

@@ -2,7 +2,7 @@ import { state } from './state.js';
 import { $, toast, friendlyFsError } from './utils.js';
 import { auth,
          onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
-         signOut, sendPasswordResetEmail, sendEmailVerification,
+         signOut, sendPasswordResetEmail,
          signInWithPopup, googleProvider, microsoftProvider,
          setPersistence, browserLocalPersistence, browserSessionPersistence } from './firebase.js';
 import { initBH } from './payday.js';
@@ -180,10 +180,7 @@ export async function signUp() {
   if (pass.length < 6) { authErr('signup-error','Password must be at least 6 characters.'); return; }
   try {
     state.isNewUser = true;
-    const { user } = await createUserWithEmailAndPassword(auth, email, pass);
-    sendEmailVerification(user)
-      .then(() => toast('Confirmation email sent to ' + email))
-      .catch(e => console.error('confirmation email failed:', e?.code));
+    await createUserWithEmailAndPassword(auth, email, pass);
   } catch(e) {
     console.error('signUp failed:', e);
     state.isNewUser = false;
