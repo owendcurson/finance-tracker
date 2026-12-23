@@ -6,6 +6,8 @@
 
 import * as C from './crypto.js';
 import * as store from './secure-store.js';
+import { auth, googleProvider, microsoftProvider, EmailAuthProvider,
+         reauthenticateWithCredential, reauthenticateWithPopup } from './firebase.js';
 
 const MIN_LENGTH = 12;
 let _uid = null;
@@ -320,21 +322,58 @@ async function recover() {
   return true;
 }
 
+// Erasing is irreversible, so being signed in is not enough: the user proves
+// again that the account is theirs, the same way they signed in.
+function identityCheck() {
+  const user = auth.currentUser;
+  const ids = (user?.providerData || []).map(p => p.providerId);
+  if (ids.includes('password')) {
+    return {
+      field: '<input class="auth-input" type="password" name="password" placeholder="Your account password" autocomplete="current-password" aria-label="Account password">',
+      label: 'Erase all my data',
+      run: root => reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, q(root, '[name="password"]').value)),
+    };
+  }
+  const google = ids.includes('google.com');
+  return {
+    field: '',
+    label: `Confirm with ${google ? 'Google' : 'Microsoft'} and erase`,
+    // Called straight from the click so the browser allows the popup.
+    run: () => reauthenticateWithPopup(user, google ? googleProvider : microsoftProvider),
+  };
+}
+
+function identityError(code) {
+  if (code === 'auth/wrong-password' || code === 'auth/invalid-credential' || code === 'auth/missing-password') return 'That account password is not correct.';
+  if (code === 'auth/user-mismatch') return 'That is a different account. Choose the one you are signed in with.';
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return 'Sign-in was cancelled, so nothing was erased.';
+  if (code === 'auth/popup-blocked') return 'Allow pop-ups for this site, then try again.';
+  if (code === 'auth/too-many-requests') return 'Too many attempts. Wait a few minutes and try again.';
+  return 'Could not confirm your identity. Check your connection and try again.';
+}
+
 // Returns true once everything encrypted has been erased.
 function lostBoth() {
   return new Promise(resolve => {
+    const check = identityCheck();
     const root = show('Erase and start again', 'Without your passphrase or recovery key your data cannot be recovered by anyone. You can permanently erase it and start fresh.', `
       <form>
+        ${check.field}
         <input class="auth-input" name="word" autocomplete="off" placeholder="Type DELETE to confirm" aria-label="Type DELETE to confirm">
-        <button class="auth-submit vault-danger">Erase all my data</button>
+        <button class="auth-submit vault-danger">${check.label}</button>
       </form>
       <button type="button" class="vault-link" data-act="back">Back</button>`);
     q(root, '[data-act="back"]').addEventListener('click', () => resolve(false));
     q(root, 'form').addEventListener('submit', async e => {
       e.preventDefault();
       if (q(root, '[name="word"]').value !== 'DELETE') return fail(root, 'Type DELETE in capitals to confirm.');
+      fail(root, '');
+      const btn = q(root, '.auth-submit');
+      const confirmed = check.run(root);
+      try { await busy(btn, 'Checking…', () => confirmed); }
+      catch (err) { return fail(root, identityError(err?.code)); }
       try {
-        await busy(q(root, '.auth-submit'), 'Erasing…', () => store.eraseData());
+        await busy(btn, 'Erasing…', () => store.eraseData());
         await forgetKey(_uid);
         resolve(true);
       } catch (err) { fail(root, 'Could not erase. Check your connection and try again.'); }
