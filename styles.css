@@ -1415,7 +1415,7 @@ body {
 
 /* ── 3. HEADER — glass dock ── */
 .app-header {
-  height: 56px;
+  height: calc(56px + env(safe-area-inset-top, 0px));
   background: rgba(248,250,255,0.88) !important;
   backdrop-filter: blur(20px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
@@ -2876,3 +2876,6 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 #privacy-panel { padding-top: env(safe-area-inset-top, 0px); }
 
 .screen-title { font-size: 1.3rem; padding: 4px 0 14px; }
+
+/* Overview figures shrink to fit narrow phones instead of being cut off. */
+@media (max-width: 480px) { .overview-card .ov-value { font-size: clamp(1.15rem, 5.6vw, 1.6rem) !important; } }
