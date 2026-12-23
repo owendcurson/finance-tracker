@@ -2,6 +2,7 @@ import { state } from './state.js';
 import { $, esc, fmt, emptyState } from './utils.js';
 import { MF, MS, ACCOUNT_GROUPS, ACCT_TO_GROUP, groupForPot } from './constants.js';
 import { deleteMonth } from './secure-store.js';
+import { extraTotal } from './payslip.js';
 import { fdl, fds, os } from './utils.js';
 import { potProgressHTML } from './pots.js';
 import { st } from './utils.js';
@@ -37,6 +38,12 @@ export function viewEntry(id) {
     html += `<p class="ps-small">Estimated take-home ${fmt(h.estimate?.takeHome || 0)}, actual ${fmt(h.takeHome)} ${estimateNote(h)}</p>`;
     html += `<div class="action-row"><button class="btn btn-outline" onclick="window._removePayslips(${h.id})">Remove payslip figures</button></div>`;
   }
+  if (h.extraPayments?.length) {
+    html += `<div class="account-group" style="margin:12px 0"><div style="font-weight:600;margin-bottom:6px">Extra payments</div><div class="account-group-items">`
+      + h.extraPayments.map(x => `<div><span>${x.reason === 'underpayment' ? 'Underpayment put right' : 'Other payment'}, ${esc(x.date.split('-').reverse().join('/'))}</span><span>${fmt(x.amount)} <button class="btn btn-sm btn-outline" aria-label="Remove" onclick="window._removeExtra(${h.id},'${esc(x.id)}')">×</button></span></div>`).join('')
+      + `</div></div>`;
+  }
+  html += `<div id="extra-slot"></div><div class="action-row"><button class="btn btn-outline" onclick="window._addExtra(${h.id})"><i class="ti ti-cash"></i> Add extra payment</button></div>`;
   html += `<div class="action-row"><button class="btn btn-outline" onclick="window._uploadPayslip(${h.id})"><i class="ti ti-file-upload"></i> Upload payslip</button></div>`;
   b.innerHTML=html; $('detail-modal').classList.add('open');
 }
@@ -132,7 +139,7 @@ export function renderDashHistory() {
       <div class="dh-main">
         <div class="dh-month">${esc(MF[e.month]+' '+e.year)}${e.source==='payslip'?' <span class="ps-badge"><i class="ti ti-circle-check"></i> Verified by payslip</span>':''}</div>
         <div class="dh-paydate">Paid: ${esc(e.payDateLong||e.payDate)}</div>
-        <div class="dh-stats"><span>Take-home: ${fmt(e.takeHome)}</span><span>Out: ${fmt(e.outgoings)}</span>${e.mileage>0?`<span>Mileage: ${fmt(e.mileage)}</span>`:''}${estimateNote(e)}</div>
+        <div class="dh-stats"><span>Take-home: ${fmt(e.takeHome)}</span><span>Out: ${fmt(e.outgoings)}</span>${e.mileage>0?`<span>Mileage: ${fmt(e.mileage)}</span>`:''}${estimateNote(e)}${e.extraPayments?.length?`<span>Extra: ${fmt(extraTotal(e))}</span>`:''}</div>
       </div>
       <div class="dh-free ${cls}">${fs}</div>
       <div class="dh-actions">

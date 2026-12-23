@@ -331,6 +331,7 @@ function refresh() {
   root().querySelectorAll('.ps-field').forEach(el => el.classList.toggle('bad', problems.some(x => x.fields.includes(el.dataset.field))));
   const sl = store.readPrivate('studentLoan');
   const warnings = P.payslipWarnings(p, { salary: entry?.salary || savedSalary(), taxCode: savedCode(), studentLoan: !!sl?.enabled, month: entry });
+  warnings.push(...P.earlyPaymentWarnings(p, state.financeHistory, { year, month }));
   if (p.paymentDate && /^\d{4}-/.test(p.paymentDate)) {
     const due = P.budgetMonth(p.paymentDate, state.payDay, getPD);
     if (due.month !== month || due.year !== year) warnings.push(`This payslip was paid in ${MF[due.month]} ${due.year}, not ${MF[month]} ${year}.`);
@@ -413,4 +414,46 @@ export async function removePayslips(id) {
   const { renderDashHistory } = await import('./history.js');
   renderDashHistory();
   toast('Back to the estimate');
+}
+
+// ── Extra payments ───────────────────────────────────────────────────────────
+async function saveExtras(h, items, message) {
+  const entry = P.withExtras(h, items);
+  try { await store.saveMonth(entry); }
+  catch (e) { return toast('Could not save. Check your connection and try again.'); }
+  state.financeHistory = state.financeHistory.map(e => e.id === h.id ? entry : e);
+  const { viewEntry, renderDashHistory } = await import('./history.js');
+  renderDashHistory();
+  viewEntry(h.id);
+  toast(message);
+}
+
+/** Shows the extra payment form inside the month detail window. */
+export function addExtraForm(id) {
+  const h = state.financeHistory.find(e => e.id === id);
+  const slot = $('extra-slot');
+  if (!h || !slot) return;
+  slot.innerHTML = `<form class="card" id="extra-form">
+    <div class="ps-grid">
+      <div class="field"><label for="extra-amount">Amount received</label><input id="extra-amount" class="input-field" type="number" step="0.01" min="0.01" inputmode="decimal" required></div>
+      <div class="field"><label for="extra-date">Date received</label><input id="extra-date" class="input-field" type="date" value="${ds(new Date())}" required></div>
+      <div class="field"><label for="extra-reason">Why</label><select id="extra-reason" class="input-field"><option value="underpayment">Underpayment put right</option><option value="other">Other payment</option></select></div>
+    </div>
+    <label class="ps-small"><input type="checkbox" id="extra-later" checked> This will also show on a later payslip</label>
+    <button class="btn btn-primary ps-wide">Save payment</button>
+  </form>`;
+  $('extra-amount').focus();
+  $('extra-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const item = { id: Date.now(), amount: Number($('extra-amount').value), date: $('extra-date').value, reason: $('extra-reason').value, onLaterPayslip: $('extra-later').checked };
+    if (!(item.amount > 0 && item.amount < 100000)) return toast('Enter the amount you received');
+    e.submitter.disabled = true;
+    saveExtras(h, [...(h.extraPayments || []), item], 'Extra payment added');
+  });
+}
+
+export function removeExtra(monthId, extraId) {
+  const h = state.financeHistory.find(e => e.id === monthId);
+  if (!h || !confirm('Remove this extra payment?')) return;
+  saveExtras(h, (h.extraPayments || []).filter(x => x.id !== String(extraId)), 'Extra payment removed');
 }

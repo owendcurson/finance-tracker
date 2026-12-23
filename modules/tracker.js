@@ -5,7 +5,7 @@ import { cTax, cNI, gPA, cStudentLoan, parseTaxCode, cTaxWithCode } from './tax.
 import { getPD, getNextPD, movedReason, taxYearStart } from './payday.js';
 import { os, fdl, fds, ds } from './utils.js';
 import * as store from './secure-store.js';
-import { withPayslips } from './payslip.js';
+import { withPayslips, withExtras } from './payslip.js';
 import { renderPots, buildCatOpts, potProgressHTML, addPot as addPotToState } from './pots.js';
 import { buildAccountsBreakdown } from './history.js';
 import { addInboxItem } from './inbox.js';
@@ -725,6 +725,7 @@ export async function saveMonth() {
   // Editing a verified month keeps its payslips; the new figures become the estimate.
   const previous = state.editingId && state.financeHistory.find(e => e.id === state.editingId);
   if (previous?.payslips?.length) entry = withPayslips(entry, previous.payslips);
+  if (previous?.extraPayments?.length) entry = withExtras(entry, previous.extraPayments);
 
   if (state.editingId) state.financeHistory = state.financeHistory.map(e => e.id === state.editingId ? entry : e);
   else state.financeHistory.unshift(entry);

@@ -196,7 +196,8 @@ const REIMBURSEMENTS = [['mileage', /\b(mileage|miles)\b/], ['expenses', /\b(exp
 export const SAFE_DEDUCTIONS = [
   ['Union subscription', /\bunion\b/], ['Cycle to work', /\bcycle\b/], ['Childcare', /\bchildcare\b/],
   ['Healthcare', /\b(health ?care|medical|dental)\b/], ['Season ticket', /\bseason ticket\b/],
-  ['Charity', /\b(charity|give as you earn|gaye)\b/], ['Salary sacrifice', /\b(salary sacrifice|sal sac)\b/],
+  ['Charity', /\b(charity|give as you earn|gaye)\b/],
+  ['Advance repayment', /\b(advance|paid early|already paid|interim payment)\b/], ['Salary sacrifice', /\b(salary sacrifice|sal sac)\b/],
 ];
 export const SAFE_LABELS = ['PAYE', 'NI', 'NEST', 'Pension', 'Student loan', 'Mileage', 'Expenses', 'Overtime', 'Other', ...SAFE_DEDUCTIONS.map(d => d[0])];
 const NOT_A_LINE = /\b(basic|salary|total|units?|rate|hours?|balance|taxable|niable|pensionable|allowance|tax code|period|date)\b/;
@@ -500,6 +501,50 @@ export function payslipTotals(payslips) {
 
 const ESTIMATED = ['takeHome', 'freeMoney', 'mileage', 'workExpenses', 'pension', 'studentLoan'];
 
+// ── Money paid outside a payslip ─────────────────────────────────────────────
+const REASONS = ['underpayment', 'other'];
+
+export const extraTotal = entry => round((entry?.extraPayments || []).reduce((a, x) => a + x.amount, 0));
+
+/**
+ * Sets a month's extra payments, for example an underpayment put right by bank
+ * transfer. They add to free money and leave take-home as the payslip shows it.
+ * Only these fields are kept.
+ * @param {object} entry
+ * @param {Array<{id, date, amount, reason, onLaterPayslip}>} items
+ * @returns {object}
+ */
+export function withExtras(entry, items) {
+  const clean = items.filter(x => num(x.amount) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.date)).map(x => ({
+    id: String(x.id), date: x.date, amount: num(x.amount),
+    reason: REASONS.includes(x.reason) ? x.reason : 'other', onLaterPayslip: !!x.onLaterPayslip,
+  }));
+  const out = { ...entry, freeMoney: round((entry.freeMoney || 0) - extraTotal(entry) + clean.reduce((a, x) => a + x.amount, 0)) };
+  delete out.extraPayments;
+  return clean.length ? { ...out, extraPayments: clean } : out;
+}
+
+/**
+ * Warns when a payslip may include money the user has already been sent.
+ * @param {object} p - Payslip fields
+ * @param {Array} history - Month records
+ * @param {{ year: number, month: number }} month - Month the payslip is for
+ * @returns {string[]}
+ */
+export function earlyPaymentWarnings(p, history, { year, month }) {
+  const index = h => h.year * 12 + h.month, now = year * 12 + month;
+  const out = [];
+  history.filter(h => index(h) < now && index(h) >= now - 2).forEach(h => {
+    (h.extraPayments || []).filter(x => x.onLaterPayslip).forEach(x => {
+      const repaid = (p.otherDeductions || []).some(d => d.label === 'Advance repayment' && Math.abs(d.amount - x.amount) < 0.01);
+      out.push(repaid
+        ? `This payslip takes back the ${gbp(x.amount)} you were sent early, so it is not counted twice.`
+        : `You were sent ${gbp(x.amount)} on ${x.date.split('-').reverse().join('/')} ahead of a payslip. Check this one takes it off again. If net pay includes it, remove that extra payment so it is not counted twice.`);
+    });
+  });
+  return out;
+}
+
 /**
  * Returns a copy of a month using actual payslip figures, keeping the original
  * estimate. With no payslips the estimate is restored.
@@ -508,6 +553,12 @@ const ESTIMATED = ['takeHome', 'freeMoney', 'mileage', 'workExpenses', 'pension'
  * @returns {object}
  */
 export function withPayslips(entry, payslips) {
+  // Work on the month without its extra payments, then put them back.
+  const extras = entry.extraPayments || [];
+  return withExtras(applyPayslips(withExtras(entry, []), payslips), extras);
+}
+
+function applyPayslips(entry, payslips) {
   const estimate = entry.estimate || Object.fromEntries(ESTIMATED.map(k => [k, entry[k] ?? null]));
   const out = { ...entry };
   delete out.estimate; delete out.payslips; delete out.source;

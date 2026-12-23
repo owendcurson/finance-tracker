@@ -109,6 +109,25 @@ test('THIS PAY and YTD columns, with employer contributions', () => {
   assert.deepEqual(P.reconcile(fields), []);
 });
 
+test('an extra payment counts once and survives payslip changes', () => {
+  const month = { id: 1, month: 11, year: 2026, takeHome: 1900, freeMoney: 900, outgoings: 1000, pension: { enabled: false }, studentLoan: { enabled: false } };
+  const paid = P.withExtras(month, [{ id: 'a', date: '2026-12-23', amount: 250.5, reason: 'underpayment', onLaterPayslip: true, note: 'Jane Example' }]);
+  assert.equal(paid.freeMoney, 1150.5);
+  assert.equal(paid.takeHome, 1900);
+  noFake(paid, 'extra payment');
+  const slip = P.toPayslipRecord({ gross: 2000, net: 1800 }, { id: 's', uploadedAt: 'now' });
+  const verified = P.withPayslips(paid, [slip]);
+  assert.equal(verified.freeMoney, 1050.5);
+  assert.equal(P.withPayslips(verified, []).freeMoney, 1150.5);
+  assert.equal(P.withExtras(verified, []).freeMoney, 800);
+
+  const january = { year: 2027, month: 0 };
+  assert.match(P.earlyPaymentWarnings({ otherDeductions: [] }, [paid], january)[0], /counted twice/);
+  const repaid = run(page([['Gross Pay', '2,250.50'], ['Salary advance', '250.50'], ['Net Pay', '2,000.00']])).fields;
+  assert.deepEqual(repaid.otherDeductions, [{ label: 'Advance repayment', amount: 250.5 }]);
+  assert.match(P.earlyPaymentWarnings(repaid, [paid], january)[0], /not counted twice/);
+});
+
 test('reimbursements are listed and added to total pay', () => {
   const { fields } = run(page([...header, ...body, ['Student Loan', '2.00'], ['Net Pay', '1,898.98'], ['Mileage', '110.00'], ['Expenses reimbursed', '20.00'], ['Total Pay', '2,028.98']]));
   assert.deepEqual(fields.reimbursements, [{ label: 'Mileage', amount: 110 }, { label: 'Expenses', amount: 20 }]);
