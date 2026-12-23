@@ -38,6 +38,7 @@ var ASSETS = [
   './modules/crypto.js',
   './modules/secure-store.js',
   './modules/vault.js',
+  './modules/passphrase.js',
   './modules/onboarding.js',
   './modules/demo.js',
   './modules/offline.js',
