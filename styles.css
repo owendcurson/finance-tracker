@@ -253,7 +253,7 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', syst
 .density-btn.active { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
 
 /* ── Back to top button (Part 6) ── */
-#back-to-top { position: fixed; bottom: 80px; right: 16px; z-index: 700; width: 44px; height: 44px; border-radius: 50%; background: var(--primary); color: #fff; border: none; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.25); display: flex; align-items: center; justify-content: center; font-size: 1.1rem; opacity: 0; transform: translateY(12px); transition: opacity 0.25s, transform 0.25s; pointer-events: none; }
+#back-to-top { position: fixed; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); right: 16px; z-index: 700; width: 44px; height: 44px; border-radius: 50%; background: var(--primary); color: #fff; border: none; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.25); display: flex; align-items: center; justify-content: center; font-size: 1.1rem; opacity: 0; transform: translateY(12px); transition: opacity 0.25s, transform 0.25s; pointer-events: none; }
 #back-to-top.visible { opacity: 1; transform: translateY(0); pointer-events: auto; }
 @media (min-width: 768px) { #back-to-top { bottom: 24px; } }
 
@@ -561,55 +561,35 @@ textarea { width: 100%; padding: 10px 12px; border: 1.5px solid var(--border); b
 #bottom-nav {
   display: none;
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 800;
-  background: var(--card);
-  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-  border-top: 1px solid var(--border);
-  padding: 6px 4px calc(6px + env(safe-area-inset-bottom)) 4px;
-  align-items: flex-end;
-  gap: 0;
-  overflow: visible;
+  background: rgba(10,14,28,0.96);
+  backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border-top: 1px solid rgba(255,255,255,0.1);
+  border-radius: 20px 20px 0 0;
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+  align-items: stretch;
 }
-.bnav-btn {
-  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
-  padding: 6px 4px 4px;
-  background: none; border: none; color: var(--text-secondary);
-  font-family: inherit; cursor: pointer; font-weight: 500;
-  transition: color 0.18s;
-  border-radius: 12px;
+.bnav-btn, .bnav-center-btn {
+  flex: 1; min-width: 0; min-height: 52px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  background: none; border: none; cursor: pointer;
+  color: #a7b0c3; font-family: inherit; font-weight: 500;
   -webkit-tap-highlight-color: transparent;
+  transition: color 0.18s, transform 0.12s;
 }
+.bnav-btn:active, .bnav-center-btn:active { transform: scale(0.94); }
+.bnav-btn:focus-visible, .bnav-center-btn:focus-visible { outline: 2px solid #818cf8; outline-offset: -2px; border-radius: 12px; }
 .bnav-icon {
-  width: 42px; height: 32px;
+  width: 52px; height: 30px; border-radius: 15px;
   display: flex; align-items: center; justify-content: center;
-  border-radius: 16px;
   transition: background 0.18s;
 }
-.bnav-btn i { font-size: 1.3rem; line-height: 1; }
-.bnav-label { font-size: 0.62rem; letter-spacing: 0.01em; line-height: 1; }
-.bnav-btn.active { color: var(--primary); }
-.bnav-btn.active .bnav-icon { background: var(--primary-light); }
-
-/* Centre floating action button */
-.bnav-center-slot {
-  flex: 1.2; display: flex; flex-direction: column; align-items: center; gap: 3px;
-  position: relative; padding-bottom: 4px;
-}
-.bnav-center-btn {
-  width: 52px; height: 52px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--primary), #7c3aed);
-  border: none; color: #fff; cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 1.4rem;
-  box-shadow: 0 4px 16px rgba(79,70,229,0.45);
-  margin-top: -18px;
-  transition: transform 0.15s, box-shadow 0.15s;
-  -webkit-tap-highlight-color: transparent;
-  flex-shrink: 0;
-}
-.bnav-center-btn:active { transform: scale(0.93); box-shadow: 0 2px 8px rgba(79,70,229,0.3); }
-.bnav-center-btn.active { box-shadow: 0 4px 20px rgba(79,70,229,0.6), 0 0 0 3px rgba(79,70,229,0.18); }
-.bnav-center-label { font-size: 0.62rem; font-weight: 500; color: var(--text-secondary); letter-spacing: 0.01em; line-height: 1; }
+.bnav-icon i { font-size: 22px; line-height: 1; }
+.bnav-label { font-size: 0.7rem; line-height: 1; white-space: nowrap; }
+.bnav-btn.active, .bnav-center-btn.active { color: #fff; font-weight: 600; }
+.bnav-btn.active .bnav-icon { background: rgba(129,140,248,0.28); }
+/* The add button is filled so it reads as the main action without covering content. */
+.bnav-center-btn .bnav-icon { background: linear-gradient(135deg, #6366f1, #7c3aed); color: #fff; }
+.bnav-center-btn.active .bnav-icon { box-shadow: 0 0 0 3px rgba(129,140,248,0.4); }
 
 /* ── Tools section ── */
 .tools-grid { display: flex; flex-direction: column; gap: 2px; }
@@ -765,7 +745,7 @@ textarea.contact-input { resize: vertical; min-height: 100px; }
   #signout-btn { display: none; }
   #user-display-name { display: none; }
   #mobile-avatar-btn { display: flex; }
-  .container { padding-bottom: 96px; }
+  .container { padding-bottom: calc(132px + env(safe-area-inset-bottom, 0px)); }
   .achievements-grid { display: flex; overflow-x: auto; gap: 12px; padding-bottom: 8px; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
   .achievements-grid::-webkit-scrollbar { display: none; }
   .achievement-badge { min-width: 120px; flex-shrink: 0; scroll-snap-align: start; }
@@ -988,20 +968,6 @@ textarea.contact-input { resize: vertical; min-height: 100px; }
 /* ═══════════════════════════════════════════════════════
    ✨ APP INTERIOR REDESIGN — Dashboard, Tracker & all screens
    ═══════════════════════════════════════════════════════ */
-
-/* ── Bottom navigation — glass dock (dark mode overrides) ── */
-[data-theme="dark"] #bottom-nav {
-  background: rgba(8, 10, 24, 0.92);
-  border-top: 1px solid rgba(255,255,255,0.07);
-  backdrop-filter: blur(24px) saturate(1.5);
-  -webkit-backdrop-filter: blur(24px) saturate(1.5);
-}
-.bnav-btn.active { color: #6366f1; }
-.bnav-btn.active .bnav-icon { background: rgba(99,102,241,0.12); }
-[data-theme="dark"] .bnav-btn { color: rgba(160,160,176,0.65); }
-[data-theme="dark"] .bnav-btn.active { color: #818cf8; }
-[data-theme="dark"] .bnav-btn.active .bnav-icon { background: rgba(129,140,248,0.15); }
-[data-theme="dark"] .bnav-center-label { color: rgba(160,160,176,0.65); }
 
 /* ── App header — light mode upgrade ── */
 .app-header {
@@ -1690,24 +1656,6 @@ input[type="password"]:focus, select:focus, textarea:focus {
   color: #e2e8f0 !important;
 }
 [data-theme="dark"] input::placeholder { color: rgba(255,255,255,0.28) !important; }
-
-/* ── 10. BOTTOM NAV ── */
-#bottom-nav {
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-}
-body:not([data-theme="dark"]) #bottom-nav {
-  background: rgba(248,250,255,0.9) !important;
-  border-top: 1px solid rgba(99,102,241,0.1) !important;
-}
-[data-theme="dark"] #bottom-nav {
-  background: rgba(8,11,20,0.88) !important;
-  border-top: 1px solid rgba(255,255,255,0.07) !important;
-}
-.bnav-btn { color: rgba(148,163,184,0.6); font-size: 10px; }
-.bnav-btn.active { color: #6366f1 !important; }
-.bnav-btn.active i { color: #6366f1 !important; }
-.bnav-btn i { font-size: 22px; }
 
 /* ── 11. SKELETON SHIMMER — indigo tinted ── */
 @keyframes skeletonShimmerV30 {
@@ -2848,7 +2796,7 @@ body:not([data-theme="dark"]) .toast {
 /* ── Help FAB + modal ───────────────────────────────────────────────────────── */
 #help-fab {
   position: fixed;
-  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   left: 16px;
   z-index: 790;
   width: 40px; height: 40px;
@@ -2917,3 +2865,9 @@ body:not([data-theme="dark"]) .toast {
 .vault-meter i[data-score="4"] { width: 100%; background: #34d399; }
 .vault-meter-label { min-height: 20px; margin: 4px 0 8px; font-size: 0.75rem; color: rgba(255,255,255,0.6); }
 .vault-progress { margin-top: 14px; }
+
+/* ── Phone status bar ───────────────────────────────────────────────────── */
+/* Stops scrolled content showing behind the clock and battery. */
+body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: #050810; z-index: 6600; pointer-events: none; }
+.app-header { padding-top: calc(8px + env(safe-area-inset-top, 0px)) !important; }
+#privacy-panel { padding-top: env(safe-area-inset-top, 0px); }
