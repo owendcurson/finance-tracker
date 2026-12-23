@@ -8,10 +8,11 @@ import * as C from './crypto.js';
 import * as store from './secure-store.js';
 import { MIN_LENGTH, passphraseProblems } from './passphrase.js';
 import { auth, googleProvider, microsoftProvider, EmailAuthProvider,
-         reauthenticateWithCredential, reauthenticateWithPopup, deleteUser } from './firebase.js';
+         reauthenticateWithCredential, reauthenticateWithPopup, deleteUser, updateProfile } from './firebase.js';
 
 let _uid = null;
 let _keys = null;
+let _username = ''; // held until there is a key to encrypt it with
 
 const q = (root, sel) => root.querySelector(sel);
 const aadPass = () => `${_uid}/security/passphrase`;
@@ -65,7 +66,7 @@ async function busy(btn, label, work) {
 
 // ── Passphrase fields ────────────────────────────────────────────────────────
 const usesPassword = () => (auth.currentUser?.providerData || []).some(p => p.providerId === 'password');
-const personal = accountPassword => ({ name: auth.currentUser?.displayName || '', email: auth.currentUser?.email || '', accountPassword });
+const personal = accountPassword => ({ name: `${auth.currentUser?.displayName || ''} ${_username}`, email: auth.currentUser?.email || '', accountPassword });
 
 function strength(pass, who) {
   if (!pass) return { score: 0, label: '' };
@@ -210,6 +211,46 @@ async function loadRemembered() {
   if (saved.createdAt !== _keys.createdAt) { await forgetKey(_uid); return false; }
   C.setDataKey(saved.key);
   return true;
+}
+
+// ── About you ────────────────────────────────────────────────────────────────
+// Asked once, before setup. The name goes on the sign-in account; the username
+// is encrypted with the rest of the data.
+function askProfile() {
+  return new Promise(resolve => {
+    const root = show('About you', 'Tell us what to call you.', `
+      <form>
+        <input class="auth-input" name="first" placeholder="First name" maxlength="40" autocomplete="given-name" aria-label="First name">
+        <input class="auth-input" name="last" placeholder="Second name" maxlength="40" autocomplete="family-name" aria-label="Second name">
+        <input class="auth-input" name="username" placeholder="Username (optional)" maxlength="20" autocomplete="nickname" autocapitalize="none" aria-label="Username, optional">
+        <button class="auth-submit">Continue</button>
+      </form>${signOutLink}`);
+    wireSignOut(root);
+    const [first = '', ...rest] = (auth.currentUser?.displayName || '').split(/\s+/);
+    q(root, '[name="first"]').value = first;
+    q(root, '[name="last"]').value = rest.join(' ');
+    q(root, 'form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const [given, family, username] = ['first', 'last', 'username'].map(n => q(root, `[name="${n}"]`).value.trim());
+      if (!given || !family) return fail(root, 'Enter your first and second name.');
+      if (username && !/^[A-Za-z0-9_.-]{3,20}$/.test(username)) return fail(root, 'A username is 3 to 20 letters, numbers, dots, dashes or underscores.');
+      fail(root, '');
+      try {
+        await busy(q(root, '.auth-submit'), 'Saving…', () => updateProfile(auth.currentUser, { displayName: `${given} ${family}` }));
+      } catch (err) { return fail(root, 'Could not save. Check your connection and try again.'); }
+      _username = username;
+      resolve();
+    });
+  });
+}
+
+/**
+ * Stores the username chosen at sign-up, once data can be encrypted.
+ * @returns {string} The name to show for this user
+ */
+export function finishProfile() {
+  if (_username) store.writePrivate('profile', { username: _username }).catch(() => {});
+  return store.readPrivate('profile')?.username || auth.currentUser?.displayName || auth.currentUser?.email || 'User';
 }
 
 // ── Setup ────────────────────────────────────────────────────────────────────
@@ -433,11 +474,12 @@ export async function deleteAccountFlow() {
  */
 export async function unlock(uid) {
   _uid = uid;
+  _username = '';
   C.lock();
   store.open(uid);
   for (;;) {
     _keys = await retrying(() => store.getKeys());
-    if (!_keys) { await setup(); break; }
+    if (!_keys) { await askProfile(); await setup(); break; }
     if (await loadRemembered()) break;
     const choice = await askUnlock();
     if (choice === 'unlocked') break;

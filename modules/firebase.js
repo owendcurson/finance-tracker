@@ -3,7 +3,8 @@ import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider,
          OAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword,
          signOut, deleteUser, sendPasswordResetEmail,
          setPersistence, browserLocalPersistence, browserSessionPersistence,
-         EmailAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup }
+         EmailAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup,
+         updateProfile, sendEmailVerification }
   from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js';
 import { getFirestore, collection, doc, setDoc, getDocFromServer, getDocsFromServer, deleteDoc,
          writeBatch, runTransaction }
@@ -29,5 +30,6 @@ export {
   createUserWithEmailAndPassword, signOut, deleteUser, sendPasswordResetEmail,
   setPersistence, browserLocalPersistence, browserSessionPersistence,
   EmailAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup,
+  updateProfile, sendEmailVerification,
   collection, doc, setDoc, getDocFromServer, getDocsFromServer, deleteDoc, writeBatch, runTransaction,
 };

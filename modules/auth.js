@@ -2,12 +2,12 @@ import { state } from './state.js';
 import { $, toast, friendlyFsError } from './utils.js';
 import { auth,
          onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
-         signOut, sendPasswordResetEmail, deleteUser,
+         signOut, sendPasswordResetEmail, sendEmailVerification,
          signInWithPopup, googleProvider, microsoftProvider,
          setPersistence, browserLocalPersistence, browserSessionPersistence } from './firebase.js';
 import { initBH } from './payday.js';
 import { applySettings } from './settings.js';
-import { unlock, loadData, wipe, deleteAccountFlow } from './vault.js';
+import { unlock, loadData, wipe, deleteAccountFlow, finishProfile } from './vault.js';
 import { navigate, resolvePendingRoute } from './router.js';
 
 // ── Session inactivity timeout (60 minutes) ───────────────────────────────────
@@ -130,6 +130,9 @@ export function initAuth() {
       if (emailEl) emailEl.textContent = user.email || '';
       window._setMobileAvatarUser?.(user.displayName || user.email || 'User', user.email || '');
       await openUserData(user.uid);
+      const shownName = finishProfile();
+      if (nameEl) nameEl.textContent = shownName;
+      window._setMobileAvatarUser?.(shownName, user.email || '');
       showApp();
       startSessionWatcher();
       import('./notifications.js').then(m => { m.checkPaydayNotifications(); m.maybeShowNotifBanner(); });
@@ -177,7 +180,10 @@ export async function signUp() {
   if (pass.length < 6) { authErr('signup-error','Password must be at least 6 characters.'); return; }
   try {
     state.isNewUser = true;
-    await createUserWithEmailAndPassword(auth, email, pass);
+    const { user } = await createUserWithEmailAndPassword(auth, email, pass);
+    sendEmailVerification(user)
+      .then(() => toast('Confirmation email sent to ' + email))
+      .catch(e => console.error('confirmation email failed:', e?.code));
   } catch(e) {
     console.error('signUp failed:', e);
     state.isNewUser = false;
