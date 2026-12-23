@@ -583,7 +583,10 @@ textarea { width: 100%; padding: 10px 12px; border: 1.5px solid var(--border); b
   display: flex; align-items: center; justify-content: center;
   transition: background 0.18s;
 }
-.bnav-icon i { font-size: 22px; line-height: 1; }
+.bnav-icon svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.bnav-icon .bnav-fill { fill: currentColor; stroke: none; opacity: 0; transition: opacity 0.18s; }
+.bnav-btn.active .bnav-fill { opacity: 0.35; }
+.bnav-center-btn .bnav-icon svg { stroke-width: 2.4; }
 .bnav-label { font-size: 0.7rem; line-height: 1; white-space: nowrap; }
 .bnav-btn.active, .bnav-center-btn.active { color: #fff; font-weight: 600; }
 .bnav-btn.active .bnav-icon { background: rgba(129,140,248,0.28); }
@@ -2871,3 +2874,5 @@ body:not([data-theme="dark"]) .toast {
 body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: #050810; z-index: 6600; pointer-events: none; }
 .app-header { padding-top: calc(8px + env(safe-area-inset-top, 0px)) !important; }
 #privacy-panel { padding-top: env(safe-area-inset-top, 0px); }
+
+.screen-title { font-size: 1.3rem; padding: 4px 0 14px; }

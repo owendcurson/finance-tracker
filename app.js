@@ -200,7 +200,8 @@ function init() {
     else if (tab === 'tracker')  navigate('/new-month');
     else if (tab === 'history')  navigate('/history');
     else if (tab === 'settings') navigate('/settings');
-    else if (tab === 'salary')   navigate('/salary-calculator');
+    else if (tab === 'tools')    navigate('/tools');
+    window.scrollTo(0, 0);
   });
 
   // Modal close on backdrop click
@@ -225,11 +226,12 @@ function init() {
 function showSettingsScreen() {
   document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
   const ss = document.getElementById('settings-screen'); if (ss) ss.style.display = 'block';
-  const hb = document.getElementById('header-back'); if (hb) hb.style.display = 'flex';
+  const hb = document.getElementById('header-back'); if (hb) hb.style.display = 'none';
   import('./modules/ui.js').then(m => m.setBottomNav('settings'));
   renderSettingsScreen();
 }
 
+window._go            = path => { navigate(path); window.scrollTo(0, 0); };
 window._showSettings  = () => navigate('/settings');
 window._renderSettings = showSettingsScreen;
 window._showDashboard = () => navigate('/dashboard');

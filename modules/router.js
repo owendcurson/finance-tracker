@@ -25,6 +25,7 @@ const TITLES = {
   '/edit-month/adjustments':  'Edit Adjustments - PayUnite',
   '/edit-month/pots':         'Edit Pots & Summary - PayUnite',
   '/history':                 'History - PayUnite',
+  '/tools':                   'Tools - PayUnite',
   '/settings':                'Settings - PayUnite',
   '/settings/privacy':        'Privacy - PayUnite',
   '/savings':                 'Savings Goals - PayUnite',
@@ -43,7 +44,7 @@ const TITLES = {
 const PROTECTED = new Set([
   '/dashboard', '/new-month', '/new-month/adjustments', '/new-month/pots',
   '/edit-month', '/edit-month/adjustments', '/edit-month/pots',
-  '/history', '/settings', '/settings/privacy', '/savings',
+  '/history', '/tools', '/settings', '/settings/privacy', '/savings',
   '/insights', '/achievements', '/salary-calculator',
   '/tax-year', '/budget', '/cost-of-living', '/benefits',
 ]);
@@ -58,11 +59,12 @@ const NAV_TAB = {
   '/savings':        'dashboard',
   '/insights':       'dashboard',
   '/achievements':   'dashboard',
-  '/salary-calculator': 'salary',
-  '/tax-year':       'dashboard',
-  '/budget':         'dashboard',
-  '/cost-of-living': 'dashboard',
-  '/benefits':       'dashboard',
+  '/tools':          'tools',
+  '/salary-calculator': 'tools',
+  '/tax-year':       'tools',
+  '/budget':         'tools',
+  '/cost-of-living': 'tools',
+  '/benefits':       'tools',
 };
 
 function _getPath() {
@@ -75,6 +77,14 @@ function _navTab(path) {
     if (path.startsWith(prefix)) return tab;
   }
   return 'dashboard';
+}
+
+// For screens with no module of their own to switch to.
+function _showScreen(id, showBack = false) {
+  document.querySelectorAll('.screen').forEach(s => { s.style.display = 'none'; });
+  document.getElementById(id).style.display = 'block';
+  const back = document.getElementById('header-back');
+  if (back) back.style.display = showBack ? 'inline-flex' : 'none';
 }
 
 async function _render(path, { silent = false } = {}) {
@@ -93,6 +103,11 @@ async function _render(path, { silent = false } = {}) {
       m.setHeaderNav(path);
     });
   }
+
+  // Screens that other modules don't know to close.
+  ['history-screen', 'tools-screen', 'salary-screen'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.style.display = 'none';
+  });
 
   switch (path) {
     case '/dashboard':
@@ -125,12 +140,17 @@ async function _render(path, { silent = false } = {}) {
       mt.goStep(3, { pushUrl: false });
       break;
     }
-    case '/history': {
-      const d = await import('./dashboard.js');
-      await d.showDashboard();
-      setTimeout(() => document.getElementById('ds-history')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+    case '/history':
+      _showScreen('history-screen');
+      (await import('./history.js')).showHistory();
       break;
-    }
+    case '/tools':
+      _showScreen('tools-screen');
+      break;
+    case '/salary-calculator':
+      _showScreen('salary-screen', true);
+      (await import('./settings.js')).initSalCalc();
+      break;
     case '/savings': {
       const d = await import('./dashboard.js');
       await d.showDashboard();

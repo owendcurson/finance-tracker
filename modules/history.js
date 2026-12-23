@@ -42,7 +42,33 @@ export async function deleteEntry(id) {
   if(state.currentUser){try{await deleteMonth(id);}catch(e){}}
   $('detail-modal').classList.remove('open');
   import('./dashboard.js').then(m=>m.renderDashboard());
+  renderDashHistory();
   import('./utils.js').then(m=>m.toast('Deleted '+h.label));
+}
+
+// ── History screen ────────────────────────────────────────────────────────────
+// Built fresh each visit so the controls never collect duplicate listeners.
+export function showHistory() {
+  const root = $('history-content'); if (!root) return;
+  root.innerHTML = `
+      <div class="hist-search-ctrl" id="hist-search-ctrl" style="display:none">
+        <div class="hist-search-wrap">
+          <i class="ti ti-search hist-search-icon"></i>
+          <input type="search" id="hist-search" class="hist-search-input" placeholder="Search months, pots…" autocomplete="off">
+          <button class="hist-search-clear" id="hist-search-clear" style="display:none" aria-label="Clear search">×</button>
+        </div>
+        <div class="hist-filter-row">
+          <select id="hist-year-filter" class="input-field" style="max-width:140px;font-size:0.85rem"></select>
+          <button class="btn btn-sm btn-outline" id="hist-sort-btn">Newest first</button>
+          <span class="hist-results-count" id="hist-results-count"></span>
+        </div>
+      </div>
+      <div id="dash-history"></div>`;
+  buildHistoryFilters();
+  initHistoryControls();
+  const search = $('hist-search');
+  if (search) search.value = state.histSearch || '';
+  renderDashHistory();
 }
 
 // ── History list with search / filter / sort (Part 2) ────────────────────────

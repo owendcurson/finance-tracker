@@ -25,7 +25,7 @@ let _inputsBound = false;
 
 export function showTracker() {
   const ds2 = $('dashboard-screen'), ts = $('tracker-screen');
-  if (ds2) ds2.style.display = 'none';
+  document.querySelectorAll('.screen').forEach(s => { s.style.display = 'none'; });
   if (ts) { ts.style.display = 'block'; screenEnter(ts); }
   const hb = $('header-back'); if (hb) hb.style.display = 'flex';
   const tb = $('template-banner'); if (tb) tb.style.display = 'none';

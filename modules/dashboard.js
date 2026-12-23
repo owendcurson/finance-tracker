@@ -6,7 +6,6 @@ import { getPD, getNextPD, movedReason, taxYearStart, inTaxYear } from './payday
 import { renderCharts, renderSavingsChart, initChartObserver, attachChartTypeListeners } from './charts.js';
 import { renderInsights } from './insights.js';
 import { renderAchievements } from './achievements.js';
-import { renderDashHistory, buildHistoryFilters, initHistoryControls } from './history.js';
 import { hideSkeleton, showSkeleton, initBackToTop, setBottomNav } from './ui.js';
 
 const SECTION_TITLES = {
@@ -118,8 +117,6 @@ export function renderDashboard() {
     html += buildSection(item, isEdit);
   });
 
-  html += buildHistorySection(isEdit);
-
   container.innerHTML = html;
   container.classList.toggle('dash-edit-mode', isEdit);
 
@@ -130,7 +127,6 @@ export function renderDashboard() {
   renderSavingsChart();
   const idle = window.requestIdleCallback || (fn => setTimeout(fn, 0));
   idle(() => { renderInsights(); renderAchievements(); });
-  idle(() => { renderDashHistory(); buildHistoryFilters(); initHistoryControls(); });
   initChartObserver();
   attachChartTypeListeners();
   restoreCollapsedState(layout.map(w => w.id));
@@ -156,7 +152,6 @@ function initSideNav() {
     { id:'ds-insights',     label:'Insights' },
     { id:'ds-achievements', label:'Achievements' },
     { id:'ds-ytd',          label:'Year-to-Date' },
-    { id:'ds-history',      label:'History' },
   ];
 
   const visible = defs.filter(s => document.getElementById(s.id));
@@ -249,32 +244,6 @@ function buildToolsSection() {
       <i class="ti ti-chevron-down ds-chevron"></i>
     </div>
     <div class="dash-section-body"><div class="tools-grid">${cards}</div></div>
-  </div>`;
-}
-
-function buildHistorySection(isEdit) {
-  const editCls = isEdit ? ' dash-edit-widget' : '';
-  return `<div class="dash-section${editCls}" data-section="history" id="ds-history"
-      style="grid-column:span 12;grid-row:span 2">
-    <div class="dash-section-hdr" onclick="window._toggleDsSection('history')">
-      <div class="dsh-left"><span>Monthly History</span></div>
-      <i class="ti ti-chevron-down ds-chevron"></i>
-    </div>
-    <div class="dash-section-body">
-      <div class="hist-search-ctrl" id="hist-search-ctrl" style="display:none">
-        <div class="hist-search-wrap">
-          <i class="ti ti-search hist-search-icon"></i>
-          <input type="search" id="hist-search" class="hist-search-input" placeholder="Search months, pots…" autocomplete="off">
-          <button class="hist-search-clear" id="hist-search-clear" style="display:none" aria-label="Clear search">×</button>
-        </div>
-        <div class="hist-filter-row">
-          <select id="hist-year-filter" class="input-field" style="max-width:140px;font-size:0.85rem"></select>
-          <button class="btn btn-sm btn-outline" id="hist-sort-btn">Newest first</button>
-          <span class="hist-results-count" id="hist-results-count"></span>
-        </div>
-      </div>
-      <div id="dash-history"></div>
-    </div>
   </div>`;
 }
 

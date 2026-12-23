@@ -1,4 +1,4 @@
-var CACHE_NAME = 'payunite-v94';
+var CACHE_NAME = 'payunite-v95';
 var ASSETS = [
   './index.html',
   './404.html',
@@ -55,7 +55,7 @@ var CDN_ASSETS = [
 self.addEventListener('install', function(event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function(cache) {
-      return cache.addAll(ASSETS).then(function() {
+      return cache.addAll(ASSETS.map(function(url) { return new Request(url, { cache: 'reload' }); })).then(function() {
         return Promise.all(CDN_ASSETS.map(function(url) {
           return fetch(url, { mode: 'cors' }).then(function(resp) {
             if (resp.ok) return cache.put(url, resp);
@@ -136,16 +136,29 @@ self.addEventListener('fetch', function(event) {
   // Email links carry one-time codes, so they are never cached.
   if (url.pathname.indexOf('/auth-action') === 0) return;
   if (url.origin !== self.location.origin && STATIC_HOSTS.indexOf(url.hostname) === -1) return;
+  var save = function(response) {
+    if (response && response.status === 200 && (response.type === 'basic' || response.type === 'cors')) {
+      var clone = response.clone();
+      caches.open(CACHE_NAME).then(function(cache) { cache.put(event.request, clone); });
+    }
+    return response;
+  };
+  if (url.origin === self.location.origin) {
+    // Our own files: network first, so the page, styles and scripts always match.
+    // The cache is only for working offline.
+    event.respondWith(
+      fetch(event.request, { cache: 'no-cache' }).then(save).catch(function() {
+        return caches.match(event.request).then(function(cached) {
+          return cached || (event.request.mode === 'navigate' ? caches.match('./index.html') : Response.error());
+        });
+      })
+    );
+    return;
+  }
+  // Versioned third-party files never change, so the cache comes first.
   event.respondWith(
     caches.match(event.request).then(function(cached) {
-      var fetchPromise = fetch(event.request).then(function(response) {
-        if (response && response.status === 200 && (response.type === 'basic' || response.type === 'cors')) {
-          var clone = response.clone();
-          caches.open(CACHE_NAME).then(function(cache) { cache.put(event.request, clone); });
-        }
-        return response;
-      }).catch(function() { return cached; });
-      return cached || fetchPromise;
+      return cached || fetch(event.request).then(save);
     })
   );
 });

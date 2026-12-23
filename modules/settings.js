@@ -65,7 +65,7 @@ function initSavingsGoal() {
   });
 }
 
-function initSalCalc() {
+export function initSalCalc() {
   const cur = $('salcalc-current'), prop = $('salcalc-proposed');
   if (!cur || !prop) return;
   const calc = () => {

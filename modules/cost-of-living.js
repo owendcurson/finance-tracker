@@ -19,7 +19,7 @@ export function showCOL() {
   if (!screen) return;
   screen.style.display = 'block';
   const hb = $('header-back'); if (hb) hb.style.display = 'inline-flex';
-  import('./ui.js').then(m => m.setBottomNav('dashboard'));
+  import('./ui.js').then(m => m.setBottomNav('tools'));
   render();
 }
 
