@@ -99,3 +99,19 @@ html[data-theme-season="nye"] .hero {
   background-repeat: repeat-y; background-position: left top, right top;
   background-size: clamp(22px, 11vw, 150px) auto;
 }
+
+/* "Happy New Year" ribbon on the logo. The logo itself is unchanged. */
+html[data-theme-season="nye"] :is(#header-logo, #splash-logo-icon, #auth-logo-mark, .vault-brand) { position: relative; }
+html[data-theme-season="nye"] :is(#header-logo, #splash-logo-icon, #auth-logo-mark, .vault-brand)::after {
+  content: "Happy New Year"; position: absolute; left: 50%; transform: translateX(-50%); z-index: 1;
+  padding: 1px 12px; white-space: nowrap; pointer-events: none;
+  font-size: 0.56rem; line-height: 1.5; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+  color: #191204; background: var(--ny-gold-grad);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 50%, 100% 100%, 0 100%, 5px 50%);
+}
+html[data-theme-season="nye"] #header-logo::after { bottom: -13px; font-size: 0.5rem; line-height: 1.4; }
+html[data-theme-season="nye"] #splash-logo-icon::after { bottom: -8px; font-size: 0.66rem; }
+html[data-theme-season="nye"] #auth-logo-mark::after { bottom: -9px; }
+html[data-theme-season="nye"] #auth-logo-mark { margin-bottom: 26px; }
+html[data-theme-season="nye"] .vault-brand { display: inline-flex; margin-bottom: 26px; }
+html[data-theme-season="nye"] .vault-brand::after { bottom: -13px; }
