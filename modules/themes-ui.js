@@ -45,7 +45,7 @@ export function showAppearance() {
   const root = $('appearance-content');
   if (!root) return;
   const chosen = T.preference(), auto = T.resolveTheme('auto');
-  const card = (id, title, note, theme) => `<button type="button" class="theme-card${chosen === id ? ' on' : ''}" data-theme="${id}" aria-pressed="${chosen === id}">
+  const card = (id, title, note, theme) => `<button type="button" class="theme-card${chosen === id ? ' on' : ''}" data-season="${id}" aria-pressed="${chosen === id}">
     <span class="theme-preview" style="background:${theme.swatch[0]}">${theme.swatch.slice(1).map(c => `<i style="background:${c}"></i>`).join('')}</span>
     <strong>${title}</strong><small>${note}</small>${chosen === id ? '<span class="ps-badge">Current</span>' : ''}</button>`;
   root.innerHTML = `<h1 class="screen-title">Appearance</h1>
@@ -55,10 +55,12 @@ export function showAppearance() {
       ${card('nye', 'New Year\'s Eve', 'Midnight, champagne gold and silver.', T.THEMES[1])}
     </div>
     <div class="card">
+      <label class="sv-choice"><input type="checkbox" id="costs-toggle"${read('pu_costs_hidden') === '1' ? '' : ' checked'}><span><strong>Show upcoming costs on the dashboard</strong></span></label>
       <label class="sv-choice"><input type="checkbox" id="fx-toggle"${T.effectsOn() ? ' checked' : ''}><span><strong>Animated effects</strong><small>Fireworks, sparkles and the countdown animation.</small></span></label>
       ${isNye() ? `<label class="sv-choice"><input type="checkbox" id="countdown-toggle"${read('pu_nye_countdown_hidden') === '1' ? '' : ' checked'}><span><strong>Show the New Year countdown</strong></span></label>` : ''}
     </div>`;
-  root.onclick = e => { const id = e.target.closest('[data-theme]')?.dataset.theme; if (id) choose({ themePreference: id }); };
+  root.onclick = e => { const id = e.target.closest('[data-season]')?.dataset.season; if (id) choose({ themePreference: id }); };
+  $('costs-toggle').addEventListener('change', e => write('pu_costs_hidden', e.target.checked ? '0' : '1'));
   $('fx-toggle').addEventListener('change', e => choose({ animatedEffects: e.target.checked }));
   $('countdown-toggle')?.addEventListener('change', e => { write('pu_nye_countdown_hidden', e.target.checked ? '0' : '1'); refresh(); });
 }

@@ -701,14 +701,20 @@ function preview(p) {
 export function renderUpcoming() {
   const slot = $('upcoming-costs');
   if (!slot) return;
+  D.remindCosts().catch(() => {});
+  if (localStorage.getItem('pu_costs_hidden') === '1') { slot.innerHTML = ''; return; }
   const list = D.upcomingCosts(90);
-  slot.innerHTML = `<div class="card pl-widget"><div class="pl-head"><h2>Upcoming costs</h2><button type="button" class="btn btn-sm btn-outline" data-act="add">Add</button></div>
+  slot.innerHTML = `<div class="card pl-widget"><div class="pl-head"><h2>Upcoming costs</h2><span class="pl-btns"><button type="button" class="btn btn-sm btn-outline" data-act="add">Add</button><button type="button" class="sheet-x" data-act="hide" aria-label="Remove upcoming costs from the dashboard">×</button></span></div>
     ${list.length ? `<ul class="pl-list">${list.map(c => `<li><button type="button" class="pl-row" data-act="open"><span>${esc(c.expense.name)}<small>${gbp(c.expense.amount)} by ${shortDate(c.expense.date)}</small></span>${chip(c.status)}</button></li>`).join('')}</ul>`
     : '<p class="ps-small">Nothing planned in the next 90 days. Add an MOT, a repair or a holiday to check you can cover it.</p>'}</div>`;
   slot.onclick = e => {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'add') expenseSheet();
     else if (act === 'open') go('/savings/plan');
+    else if (act === 'hide') {
+      localStorage.setItem('pu_costs_hidden', '1');
+      renderUpcoming();
+      toast('Removed. Turn it back on in Settings, Appearance.');
+    }
   };
-  D.remindCosts().catch(() => {});
 }
