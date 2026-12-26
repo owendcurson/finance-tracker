@@ -57,7 +57,7 @@ function render() {
         <div class="input-wrap" style="width:120px">
           <span class="prefix">£</span>
           <input type="number" class="has-prefix" value="${item.amount}" min="0" step="1"
-            onchange="window._colUpdateAmt(${i}, this.value)" style="padding:5px 6px">
+            onchange="window._colUpdateAmt(${i}, this.value)" style="padding-top:5px;padding-bottom:5px;padding-right:6px">
         </div>
       </td>
       <td>

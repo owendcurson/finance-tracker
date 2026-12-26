@@ -69,7 +69,7 @@ function render() {
         <div class="input-wrap" style="width:130px">
           <span class="prefix">£</span>
           <input type="number" class="has-prefix" value="${item.value || ''}" min="0" step="100" placeholder="0"
-            onchange="window._benUpdateVal(${i}, this.value)" style="padding:5px 6px">
+            onchange="window._benUpdateVal(${i}, this.value)" style="padding-top:5px;padding-bottom:5px;padding-right:6px">
           <span class="suffix">/yr</span>
         </div>
       </td>
