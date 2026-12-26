@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 globalThis.TextDecoder ??= (await import('node:util')).TextDecoder;
+globalThis.crypto ??= (await import('node:crypto')).webcrypto;
 globalThis.atob ??= s => Buffer.from(s, 'base64').toString('binary');
 const source = readFileSync(new URL('../worker/index.js', import.meta.url));
 const { sendInvite, inviteEmail, isNewYear, sendFeedback, feedbackEmail } = await import('data:text/javascript;base64,' + source.toString('base64'));
@@ -66,9 +67,11 @@ test('the New Year banner runs to 2 January, then stops', () => {
 
 test('feedback goes to help@ with a confirmation to the sender only', async () => {
   const who = c => 'x.' + Buffer.from(JSON.stringify(c)).toString('base64') + '.y';
+  const saved = [];
+  let ticketsWork = true;
   const send = async (claims, body, ownRecord = true) => {
     const mail = [];
-    globalThis.fetch = async (url, o) => { if (url.includes('/security/keys')) return { ok: ownRecord }; mail.push(JSON.parse(o.body)); return { ok: true }; };
+    globalThis.fetch = async (url, o) => { if (url.includes('/security/keys')) return { ok: ownRecord }; if (url.includes('/tickets?')) { saved.push(url); return { ok: ticketsWork }; } mail.push(JSON.parse(o.body)); return { ok: true }; };
     const res = await sendFeedback(request(body, who(claims)), { BREVO_API_KEY: 'k' });
     return { status: res.status, mail };
   };
@@ -78,6 +81,14 @@ test('feedback goes to help@ with a confirmation to the sender only', async () =
   assert.equal(ok.status, 200);
   assert.deepEqual(ok.mail.map(m => m.to[0].email), ['help@payunite.co.uk', 'jo@example.test']);
   assert.equal(ok.mail[0].replyTo.email, 'jo@example.test');
+  assert.equal(saved.length, 2);
+  assert.match(ok.mail[0].subject, /^\[PU-[A-Z2-9]{5}\] Idea from Jo Bloggs$/);
+  assert.match(ok.mail[1].textContent, /ticket number is PU-/);
+  ticketsWork = false;
+  const unsaved = await send({ ...me, sub: 'f6' }, body);
+  assert.equal(unsaved.mail.length, 2, 'the emails still go');
+  assert.doesNotMatch(unsaved.mail[0].subject, /PU-/);
+  ticketsWork = true;
   assert.equal((await send({ ...me, sub: 'b2', email_verified: false }, body)).mail.length, 1);
   assert.equal((await send({ ...me, sub: 'c3' }, body, false)).mail.length, 0);
   assert.equal((await send({ ...me, sub: 'd4' }, { message: 'short' })).status, 400);
