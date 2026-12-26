@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 globalThis.atob ??= s => Buffer.from(s, 'base64').toString('binary');
 const source = readFileSync(new URL('../worker/index.js', import.meta.url));
-const { sendInvite } = await import('data:text/javascript;base64,' + source.toString('base64'));
+const { sendInvite, inviteEmail } = await import('data:text/javascript;base64,' + source.toString('base64'));
 if (!globalThis.Response) {
   globalThis.Response = class { constructor(body, init) { this.body = body; this.status = init.status; } };
 }
@@ -46,4 +46,12 @@ test('nobody else can send anything', async () => {
     assert.equal(result.status, status);
     assert.equal(result.mail.length, 0);
   }
+});
+
+test('the email greets by name, safely', () => {
+  const mail = inviteEmail('<b>Jo</b>', 'PAY-ABCD-EFGH');
+  assert.match(mail.textContent, /^Hi <b>Jo<\/b>,/);
+  assert.ok(!mail.htmlContent.includes('<b>Jo'));
+  assert.match(mail.htmlContent, /Thanks,<br>The PayUnite Team/);
+  assert.match(inviteEmail('', 'PAY-ABCD-EFGH').textContent, /^Hi,/);
 });

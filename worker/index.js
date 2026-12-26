@@ -11,6 +11,41 @@ const FROM = { name: 'PayUnite', email: 'noreply@payunite.co.uk' };
 const reply = (status, error) => new Response(JSON.stringify(error ? { error } : { ok: true }),
   { status, headers: { 'Content-Type': 'application/json' } });
 
+const escapeHtml = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+/** The invite email, as plain text and HTML. The logo is a PNG because mail apps don't show SVG. */
+export function inviteEmail(name, code) {
+  const link = `${SITE}/?invite=${code}`;
+  const hello = name ? `Hi ${name},` : 'Hi,';
+  const textContent = `${hello}
+
+You're invited to try PayUnite, a free UK pay and finance tracker that is in private beta.
+
+Join here: ${link}
+Your invite code: ${code}
+
+The code works once. If you weren't expecting this, you can ignore it.
+
+Thanks,
+The PayUnite Team`;
+  const p = 'margin:0 0 16px;font-size:16px;line-height:1.6;color:#334155;';
+  const htmlContent = `<!DOCTYPE html><html lang="en"><body style="margin:0;padding:24px 12px;background:#eef0f7;font-family:Arial,Helvetica,sans-serif;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;">
+<tr><td align="center" style="background:#0a0e1a;padding:28px 24px;">
+<img src="${SITE}/assets/email-logo.png" width="64" height="64" alt="PayUnite" style="display:block;margin:0 auto 12px;border:0;">
+<div style="font-size:26px;color:#ffffff;"><strong>Pay</strong><span style="color:#a5b4fc;">Unite</span></div>
+<div style="font-size:12px;letter-spacing:2px;color:#a5b4fc;margin-top:6px;">PRIVATE BETA</div></td></tr>
+<tr><td style="padding:28px 28px 12px;">
+<p style="${p}">${escapeHtml(hello)}</p>
+<p style="${p}">You're invited to try <strong>PayUnite</strong>, a free UK pay and finance tracker that is in private beta.</p>
+<p style="text-align:center;margin:24px 0;"><a href="${link}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 32px;border-radius:10px;">Join PayUnite</a></p>
+<p style="${p}text-align:center;">Your invite code<br><strong style="font-size:20px;letter-spacing:1px;color:#0f172a;">${code}</strong></p>
+<p style="${p}font-size:13px;color:#64748b;">The code works once. If you weren't expecting this, you can ignore it.</p>
+<p style="${p}">Thanks,<br>The PayUnite Team</p></td></tr>
+</table></body></html>`;
+  return { textContent, htmlContent };
+}
+
 function uidFrom(token) {
   try {
     const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
@@ -45,12 +80,7 @@ export async function sendInvite(request, env) {
     body: JSON.stringify({
       sender: FROM, replyTo: { email: 'help@payunite.co.uk' }, to: [{ email }],
       subject: 'Your invite to the PayUnite beta',
-      textContent: `You're invited to try PayUnite, a free UK pay and finance tracker that is in private beta.
-
-Join here: ${SITE}/?invite=${code}
-Your invite code: ${code}
-
-The code works once. If you weren't expecting this, you can ignore it.`,
+      ...inviteEmail(String(fields.label?.stringValue || '').trim().slice(0, 30), code),
     }),
   });
   return sent.ok ? reply(200) : reply(502, 'send');
