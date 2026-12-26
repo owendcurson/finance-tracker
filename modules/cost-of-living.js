@@ -1,6 +1,7 @@
 import { state } from './state.js';
 import { $, esc } from './utils.js';
 import { readPrivate, writePrivate } from './secure-store.js';
+import { costsFromPots } from './recommend.js';
 
 const fmt = v => '£' + Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -75,7 +76,9 @@ function render() {
   const barWidth = Math.min(pct, 100).toFixed(1);
   const barColour = pct >= 80 ? 'var(--red)' : pct >= 60 ? 'var(--amber)' : 'var(--green)';
 
+  const fromPots = costsFromPots(state.financeHistory[0], items);
   el.innerHTML = `
+    ${fromPots.length ? `<button class="btn btn-outline ps-wide" onclick="window._colFill()"><i class="ti ti-wand"></i> Add ${fromPots.length} from my ${esc(state.financeHistory[0].label)} pots</button>` : ''}
     <div class="card" style="margin-bottom:12px">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
         <div>
@@ -142,3 +145,8 @@ window._colRemove = (i) => { const d = load(); d.splice(i, 1); save(d); render()
 window._colUpdateName = (i, v) => { const d = load(); if (d[i]) d[i].name = v; save(d); };
 window._colUpdateCat  = (i, v) => { const d = load(); if (d[i]) d[i].category = v; save(d); render(); };
 window._colUpdateAmt  = (i, v) => { const d = load(); if (d[i]) d[i].amount = parseFloat(v) || 0; save(d); render(); };
+window._colFill = () => {
+  const items = load();
+  save([...items, ...costsFromPots(state.financeHistory[0], items)]);
+  render();
+};

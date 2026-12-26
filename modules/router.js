@@ -165,10 +165,18 @@ async function _render(path, { silent = false } = {}) {
       break;
     case '/tools':
       _showScreen('tools-screen');
+      (await import('./tools.js')).renderRecommendations();
       break;
     case '/salary-calculator':
       _showScreen('salary-screen', true);
       (await import('./settings.js')).initSalCalc();
+      {
+        const current = document.getElementById('salcalc-current');
+        if (current && !current.value && state.financeHistory[0]?.salary) {
+          current.value = state.financeHistory[0].salary;
+          current.dispatchEvent(new Event('input'));
+        }
+      }
       break;
     case '/savings':
       _showScreen('savings-screen', true);

@@ -3003,3 +3003,11 @@ html.privacy-hidden :is(.pu-money, .input-wrap input, canvas, .mini-chart) { fil
 }
 
 .app-header .header-back { white-space: nowrap; }
+
+/* ── Where you could save ───────────────────────────────────────────────── */
+.tips { list-style: none; }
+.tip { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.tip > i { font-size: 1.25rem; color: #818cf8; flex-shrink: 0; }
+.tip span { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.tip small { font-size: 0.82rem; color: var(--text-secondary); line-height: 1.5; }
+#tools-tips summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: #818cf8; font-size: 0.85rem; }
