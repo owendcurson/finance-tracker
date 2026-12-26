@@ -235,6 +235,9 @@ function showSettingsScreen() {
 
 window._go            = path => { navigate(path); window.scrollTo(0, 0); };
 window._togglePrivacy = togglePrivacy;
+// For buttons in the page. Resolved from this file, so it works on any address;
+// an import() written inside an onclick is resolved from the current page.
+window._load          = name => import(`./modules/${name}.js`);
 window._uploadPayslip = id => import('./modules/payslip-ui.js').then(m => m.startUpload(id));
 window._addExtra = id => import('./modules/payslip-ui.js').then(m => m.addExtraForm(id));
 window._removeExtra = (id, extra) => import('./modules/payslip-ui.js').then(m => m.removeExtra(id, extra));

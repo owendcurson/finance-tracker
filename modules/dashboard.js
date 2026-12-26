@@ -229,7 +229,7 @@ function buildToolsSection() {
     { path: '/benefits',       icon: 'ti-gift',           label: 'Benefits',      desc: 'Track perks & calculate your total compensation' },
   ];
   const cards = tools.map(t => `
-    <button class="tools-card" onclick="import('./modules/router.js').then(m=>m.navigate('${t.path}'))">
+    <button class="tools-card" onclick="_load('router').then(m=>m.navigate('${t.path}'))">
       <span class="tools-card-icon"><i class="ti ${t.icon}"></i></span>
       <span class="tools-card-body">
         <span class="tools-card-label">${t.label}</span>

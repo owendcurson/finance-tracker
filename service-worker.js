@@ -1,4 +1,4 @@
-var CACHE_NAME = 'payunite-v108';
+var CACHE_NAME = 'payunite-v110';
 var ASSETS = [
   './index.html',
   './404.html',
