@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 globalThis.TextDecoder ??= (await import('node:util')).TextDecoder;
 globalThis.atob ??= s => Buffer.from(s, 'base64').toString('binary');
 const source = readFileSync(new URL('../worker/index.js', import.meta.url));
-const { sendInvite, inviteEmail, isNewYear, sendFeedback } = await import('data:text/javascript;base64,' + source.toString('base64'));
+const { sendInvite, inviteEmail, isNewYear, sendFeedback, feedbackEmail } = await import('data:text/javascript;base64,' + source.toString('base64'));
 if (!globalThis.Response) {
   globalThis.Response = class { constructor(body, init) { this.body = body; this.status = init.status; } };
 }
@@ -83,4 +83,11 @@ test('feedback goes to help@ with a confirmation to the sender only', async () =
   assert.equal((await send({ ...me, sub: 'd4' }, { message: 'short' })).status, 400);
   for (let i = 0; i < 3; i++) await send({ ...me, sub: 'e5' }, body);
   assert.equal((await send({ ...me, sub: 'e5' }, body)).status, 429);
+});
+
+test('the feedback email escapes what was typed and shows the address', () => {
+  const mail = feedbackEmail({ kind: 'Idea', message: '<img src=x>', name: 'Jo', email: 'jo@example.test', verified: true, page: '/dashboard', version: '3.1.0' });
+  assert.ok(!mail.htmlContent.includes('<img src=x>'));
+  assert.match(mail.htmlContent, /jo@example\.test/);
+  assert.match(mail.textContent, /From: Jo \(jo@example\.test\)/);
 });
