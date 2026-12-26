@@ -24,7 +24,31 @@
   .founder { display: flex; gap: 16px; align-items: center; margin-bottom: 14px; }
   .initials { flex: none; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: #fff; background: linear-gradient(135deg, #6366f1, #60a5fa, #34d399); }
   footer { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 18px; font-size: 0.85rem; }
+  /* New Year: themes/nye.css brings the background, stars and confetti. */
+  html[data-theme-season="nye"] :is(h1, h2, .brand, .brand b) { color: #f6e6b4; }
+  html[data-theme-season="nye"] :is(a, .brand span span) { color: #e8c87a; }
+  html[data-theme-season="nye"] section { background: #0f1430; border-color: rgba(232,200,122,0.3); }
+  html[data-theme-season="nye"] .tag { background: #e8c87a; color: #191204; }
+  html[data-theme-season="nye"] .initials { background: linear-gradient(135deg, #f3d984, #d6ad4a, #a57c25); color: #191204; }
+  html[data-theme-season="nye"] .brand stop:nth-child(1) { stop-color: #f3d984; }
+  html[data-theme-season="nye"] .brand stop:nth-child(2) { stop-color: #d6ad4a; }
+  html[data-theme-season="nye"] .brand stop:nth-child(3) { stop-color: #a57c25; }
+  .ny { display: none; }
+  html[data-theme-season="nye"] .ny { display: block; margin: 8px 0 0; font-weight: 700; color: #f6e6b4; }
+  main { padding-left: clamp(20px, 9vw, 40px); padding-right: clamp(20px, 9vw, 40px); }
 </style>
+<script>
+  // Same dates and choice as the rest of the site (modules/themes.js).
+  (function () {
+    var pref = null;
+    try { pref = localStorage.getItem('pu_theme'); } catch (e) {}
+    var d = new Date(), today = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    if (pref === 'nye' || (pref !== 'standard' && today >= '2026-12-26' && today <= '2027-01-02')) {
+      document.documentElement.setAttribute('data-theme-season', 'nye');
+      document.write('<link rel="stylesheet" href="themes/nye.css">');
+    }
+  })();
+</script>
 </head>
 <body>
 <main>
@@ -35,6 +59,7 @@
 
   <h1>About us</h1>
   <span class="tag">INVITE-ONLY BETA</span>
+  <p class="ny">Happy New Year from PayUnite</p>
 
   <section>
     <h2>What PayUnite is</h2>
