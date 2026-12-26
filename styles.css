@@ -3011,3 +3011,4 @@ html.privacy-hidden :is(.pu-money, .input-wrap input, canvas, .mini-chart) { fil
 .tip span { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .tip small { font-size: 0.82rem; color: var(--text-secondary); line-height: 1.5; }
 #tools-tips summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: #818cf8; font-size: 0.85rem; }
+#security-banner-wrap { max-width: 720px; margin: 0 auto; padding: 16px 16px 0; }
