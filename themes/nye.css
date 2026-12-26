@@ -115,3 +115,12 @@ html[data-theme-season="nye"] #auth-logo-mark::after { bottom: -9px; }
 html[data-theme-season="nye"] #auth-logo-mark { margin-bottom: 26px; }
 html[data-theme-season="nye"] .vault-brand { display: inline-flex; margin-bottom: 26px; }
 html[data-theme-season="nye"] .vault-brand::after { bottom: -13px; }
+
+/* Gold logo for the season: same shape, gold fill and lettering. */
+html[data-theme-season="nye"] :is(#header-logo, #splash-logo-icon, #auth-logo-mark, .vault-brand, #loading-screen) svg stop:nth-child(1) { stop-color: #f3d984; }
+html[data-theme-season="nye"] :is(#header-logo, #splash-logo-icon, #auth-logo-mark, .vault-brand, #loading-screen) svg stop:nth-child(2) { stop-color: #d6ad4a; }
+html[data-theme-season="nye"] :is(#header-logo, #splash-logo-icon, #auth-logo-mark, .vault-brand, #loading-screen) svg stop:nth-child(3) { stop-color: #a57c25; }
+html[data-theme-season="nye"] #header-logo span span:first-child { color: #f6e6b4 !important; }
+html[data-theme-season="nye"] #header-logo span span:last-child { color: #e8c87a !important; }
+html[data-theme-season="nye"] .vault-brand > span { color: #f6e6b4; }
+html[data-theme-season="nye"] .vault-brand em { color: #e8c87a; }
