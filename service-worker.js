@@ -50,6 +50,7 @@ var ASSETS = [
   './modules/planner.js',
   './modules/planner-data.js',
   './modules/planner-ui.js',
+  './modules/planner-chat.js',
   './modules/savings-ui.js',
   './modules/onboarding.js',
   './modules/demo.js',

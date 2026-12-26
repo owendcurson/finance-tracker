@@ -12,6 +12,7 @@ import { saveGoal, goalBalance } from './goals.js';
 import { openSheet, closeSheet, undoToast } from './savings-ui.js';
 import * as P from './planner.js';
 import * as D from './planner-data.js';
+import { understand, readAmount, readDate } from './planner-chat.js';
 
 const { gbp, shortDate } = P;
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -23,6 +24,9 @@ const disclaimer = '<p class="ps-small">This is guidance based on your own figur
 const helpLink = '<p class="ps-small">Free, impartial help is available from <a href="https://www.moneyhelper.org.uk/" target="_blank" rel="noopener">MoneyHelper</a>.</p>';
 
 let chat = []; // the conversation on screen, not stored
+let asking = null; // a cost still missing details
+let chips = null; // replies suggested by the last answer
+let lastCost = null; // what "use Trading 212 instead" refers to
 
 const say = (text, from = 'app') => chat.push({ from, text });
 
@@ -130,6 +134,139 @@ function goalsAnswer() {
   result.plans.forEach(p => say(`${p.name}: ${p.goalChanges.map(g => `${g.name} ${!g.targetFrom ? 'has no projected finish' : g.targetTo === g.targetFrom ? 'stays on course for ' + monthName(g.targetFrom) : `moves from ${monthName(g.targetFrom)} to ${g.targetTo ? monthName(g.targetTo) : 'beyond three years'}`}`).join('; ') || 'no goals change'}.`));
 }
 
+// ── Typed conversation ───────────────────────────────────────────────────────
+// What is typed is understood on the device and only held in this conversation.
+const live = () => D.readPlanner().expenses.filter(e => e.status === 'upcoming');
+
+function helpText() {
+  say('You can type things like "I need £450 for an MOT in March", "the MOT is now £600", "what if I save £100 a month into my goal?" or "how much spare money do I have?"');
+}
+
+// Asks for whatever is still missing, one thing at a time, then saves the cost.
+async function continueDraft() {
+  const d = asking, goals = D.activeGoals();
+  chips = [];
+  if (!d.name) { d.want = 'name'; return say('What is it for?'); }
+  if (!d.amount) { d.want = 'amount'; return say(`Roughly how much will ${d.name.toLowerCase() === 'mot' ? 'the MOT' : 'it'} cost?`); }
+  if (!d.date) {
+    d.want = 'date';
+    chips = ['Next month', 'In 3 months', 'In 6 months', 'End of year'];
+    return say('When do you need the money by?');
+  }
+  if (d.goalId === undefined) {
+    if (goals.length > 1) {
+      d.want = 'goal';
+      chips = [...goals.map(g => g.goalName || g.potName), 'No savings goal'];
+      return say('Which savings should pay for it?');
+    }
+    d.goalId = goals[0]?.id || null;
+  }
+  asking = null;
+  const now = Date.now();
+  const item = { id: newId(), name: sanitise(d.name).slice(0, 40), category: d.category, amount: d.amount, estimatedAmount: d.amount, date: d.date, flexible: true, fundingGoalId: d.goalId, status: 'upcoming', createdAt: now, updatedAt: now };
+  await D.writePlanner({ expenses: [...D.readPlanner().expenses, item] });
+  lastCost = item.id;
+  reply(item.id);
+  suggest();
+}
+
+// Replies worth offering, based on where things stand now.
+function suggest() {
+  const input = D.plannerInput(), result = P.plan(input);
+  const behind = P.goalImpact(input).find(i => i.gap > 0);
+  chips = [];
+  if (result.short) chips.push('What can I do?');
+  // Only offer an amount the spare money can actually cover.
+  const extra = Math.min(behind?.extraMonthly || 0, Math.floor(result.free.value / 5) * 5);
+  if (extra) chips.push(`What if I save £${extra} a month into ${behind.name}?`);
+  const funded = live().find(e => e.id === lastCost);
+  if (funded && result.short) chips.push(...D.activeGoals().filter(g => g.id !== funded.fundingGoalId).slice(0, 2).map(g => `Use ${g.goalName || g.potName} instead`));
+  if (live().length) chips.push('What happens to my goals?', 'How much spare money do I have?');
+}
+
+async function changeCost(expense, { amount, date }) {
+  const patch = { ...(amount ? { amount } : {}), ...(date ? { date } : {}), updatedAt: Date.now(), reminded: false };
+  await D.writePlanner({ expenses: D.readPlanner().expenses.map(e => (e.id === expense.id ? { ...e, ...patch } : e)) });
+  lastCost = expense.id;
+  say(`Updated: ${expense.name} is ${gbp(amount || expense.amount)} by ${shortDate(date || expense.date)}.`);
+  reply(expense.id);
+  suggest();
+}
+
+function whatIf(extra, goalId) {
+  const input = D.plannerInput();
+  const goal = input.goals.find(g => g.id === goalId) || input.goals.find(g => P.goalImpact(input).some(i => i.goalId === g.id && i.gap)) || input.goals[0];
+  if (!goal) return say('Add a savings goal first, then I can show what saving more would do.');
+  if (!extra) return say(`How much a month would you add to ${goal.name}? For example, "what if I save £100 a month".`);
+  const spend = live().filter(e => e.fundingGoalId === goal.id).reduce((t, e) => t + e.amount, 0);
+  const reach = monthlyTotal => {
+    let value = goal.balance - spend, i = 0;
+    const ahead = input.paydays.filter(d => d > input.today);
+    for (; i < ahead.length; i++) { value += monthlyTotal + (goal.extra?.[i] || 0); if (value >= goal.target) return ahead[i]; }
+    return null;
+  };
+  const before = reach(goal.monthly), after = reach(goal.monthly + extra), spare = P.conservativeFree(input.freeHistory, input.buffer).value;
+  say(`Adding ${gbp(extra)} a month, ${goal.name} would reach ${gbp(goal.target)} ${after ? 'around ' + shortDate(after) : 'in more than three years'}${before && after ? `, instead of ${shortDate(before)}` : ''}${spend ? `, after paying ${gbp(spend)} of planned costs` : ''}. ${extra <= spare ? `That fits within your ${gbp(spare)} of spare money.` : `That's more than your ${gbp(spare)} of spare money a month.`}`);
+  chips = extra <= spare ? [{ label: `Set up ${gbp(extra)} a month`, goalId: goal.id, extra }] : [`What if I save £${Math.floor(spare / 5) * 5} a month into ${goal.name}?`];
+}
+
+async function answer(text) {
+  say(text, 'you');
+  const goals = D.activeGoals().map(g => ({ id: g.id, name: g.goalName || g.potName }));
+  const found = understand(text, { today: D.today(), goals, expenses: live() });
+  chips = null;
+
+  if (asking) {
+    const d = asking;
+    if (/^\s*(cancel|never ?mind|stop)\b/i.test(text)) { asking = null; return say('No problem, I\'ve dropped that.'); }
+    if (['whatif', 'spare', 'goals', 'help'].includes(found.intent)) asking = null; // a different question
+    else {
+      if (d.want === 'name') { d.name = found.name || text.trim().slice(0, 40); d.category = found.category; }
+      if (d.want === 'amount') d.amount = readAmount(text) || d.amount;
+      if (d.want === 'date') d.date = readDate(text, D.today()).date || d.date;
+      if (d.want === 'goal') d.goalId = /no (savings )?goal|none/i.test(text) ? null : found.goalId ?? undefined;
+      if (d.date && d.date < D.today()) { d.date = null; say('That date has passed.'); }
+      return continueDraft();
+    }
+  }
+
+  // Naming a goal on its own, or "use X instead", moves the last cost to it.
+  const recent = live().find(e => e.id === (found.expenseId || lastCost));
+  if (recent && found.goalId && !found.amount && !found.date && (found.intent === 'unknown' || /\b(instead|use|from|switch)\b/i.test(text))) {
+    await D.writePlanner({ expenses: D.readPlanner().expenses.map(e => (e.id === recent.id ? { ...e, fundingGoalId: found.goalId, updatedAt: Date.now() } : e)) });
+    lastCost = recent.id;
+    say(`OK, ${recent.name} will come from ${goals.find(g => g.id === found.goalId).name}.`);
+    reply(recent.id);
+    return suggest();
+  }
+
+  const expense = live().find(e => e.id === found.expenseId) || live().find(e => e.id === lastCost) || (live().length === 1 ? live()[0] : null);
+  if (found.intent === 'add') {
+    asking = { name: found.name, category: found.category, amount: found.amount, date: found.date && found.date >= D.today() ? found.date : null, goalId: found.goalId ?? undefined };
+    return continueDraft();
+  }
+  if (found.intent === 'update') {
+    if (!expense) { say(live().length ? 'Which cost do you mean? Say its name, for example "the MOT is now £600".' : 'There\'s no upcoming cost to change yet.'); return; }
+    return changeCost(expense, found);
+  }
+  if (found.intent === 'whatif') return whatIf(found.amount, found.goalId);
+  if (found.intent === 'cancel') return expense ? cancel(expense.id) : say('Which cost should I cancel?');
+  if (found.intent === 'spare') {
+    const f = P.plan(D.plannerInput()).free;
+    say(`I plan with ${gbp(f.value)} of spare money a month. Your last three months averaged ${gbp(f.three)} and your last six ${gbp(f.six)}.`);
+    return suggest();
+  }
+  if (found.intent === 'goals') { goalsAnswer(); return suggest(); }
+  if (found.intent === 'options') {
+    if (expense) reply(expense.id);
+    const r = P.plan(D.plannerInput());
+    say(!live().length ? 'Tell me about a cost first, such as "£300 for tyres in April".' : !r.short ? 'Everything coming up is covered, so there\'s nothing you need to change.' : r.plans.length ? r.plans.map(p => `${p.name}: ${P.explainPlan(p)}`).join('\n') : 'No plan covers it all yet. See what would help below.');
+    return suggest();
+  }
+  helpText();
+  chips = ['How much spare money do I have?', 'What happens to my goals?'];
+}
+
 // ── Planner screen ───────────────────────────────────────────────────────────
 function spark(change) {
   const all = [...change.before, ...change.after], max = Math.max(1, ...all);
@@ -178,8 +315,11 @@ export function showPlanner() {
 
   root.innerHTML = `<h1 class="screen-title">Savings Planner</h1>
     <div class="card pl-chat" aria-live="polite">${chat.slice(-8).map(m => `<p class="pl-msg pl-${m.from}">${esc(m.text)}</p>`).join('')}
-      <div class="pl-chips">${[['add', 'Add an expense'], ['changed', 'It cost more than expected'], ['options', 'Show my options'], ['goals', 'What happens to my goals?']]
-    .map(([a, t]) => `<button type="button" class="btn btn-sm btn-outline" data-act="${a}">${t}</button>`).join('')}</div></div>
+      <div class="pl-chips">${chips?.length
+    ? chips.map((c, i) => `<button type="button" class="btn btn-sm btn-outline" data-chip="${i}">${esc(c.label || c)}</button>`).join('')
+    : [['add', 'Add an expense'], ['changed', 'It cost more than expected'], ['options', 'Show my options'], ['goals', 'What happens to my goals?']]
+      .map(([a, t]) => `<button type="button" class="btn btn-sm btn-outline" data-act="${a}">${t}</button>`).join('')}</div>
+      <form id="pl-say" class="pl-say"><input id="pl-text" class="input-field" maxlength="200" autocomplete="off" enterkeyhint="send" placeholder="Type, e.g. £300 for tyres in April" aria-label="Message the planner"><button class="btn btn-primary" aria-label="Send"><i class="ti ti-send"></i></button></form></div>
     ${result.plans.length ? `<div class="pl-grid">${result.plans.map(planCard).join('')}</div>` : ''}
     ${result.alternatives ? alternativesCard(result.alternatives) : ''}
     ${impactCards}
@@ -191,6 +331,16 @@ export function showPlanner() {
       ${P.persistentlyNegative(input.freeHistory) ? '<p class="ps-small">Your recent months have ended short.</p>' + helpLink : ''}</div>
     ${disclaimer}`;
 
+  const talk = async text => {
+    await answer(text);
+    showPlanner();
+    $('pl-text')?.focus({ preventScroll: true });
+  };
+  $('pl-say').addEventListener('submit', e => {
+    e.preventDefault();
+    const text = $('pl-text').value.trim();
+    if (text) talk(text);
+  });
   $('pl-buffer').addEventListener('change', async e => {
     const value = e.target.value.trim() === '' ? 0 : S.parseAmount(e.target.value);
     if (value === null && e.target.value !== '0') return toast('Enter an amount');
@@ -198,6 +348,14 @@ export function showPlanner() {
     showPlanner();
   });
   root.onclick = e => {
+    const chip = chips?.[e.target.closest('[data-chip]')?.dataset.chip];
+    if (chip) {
+      if (typeof chip === 'string') return talk(chip);
+      // Offered after a "what if": line the extra saving up for next month onwards.
+      const goal = P.goalImpact(D.plannerInput()).find(i => i.goalId === chip.goalId);
+      const name = state.savingsGoals[chip.goalId]?.goalName || state.savingsGoals[chip.goalId]?.potName;
+      return keepOnTrack({ goalId: chip.goalId, name, extraMonthly: chip.extra, monthsLeft: goal?.monthsLeft || 12 });
+    }
     const planId = e.target.closest('[data-plan]')?.dataset.plan;
     if (planId) return go('/savings/plan/' + planId);
     const act = e.target.closest('[data-act]')?.dataset.act;
@@ -228,6 +386,7 @@ async function keepOnTrack(i) {
   const item = { id: newId(), goalId: i.goalId, potName: null, amount: schedule[0], schedule, mode: 'one-off', planName: `Keep ${i.name} on track`, sourceTransactionId: null, transferId: null, createdAt: Date.now(), acknowledged: false, appliedToMonthId: null };
   await store.writePrivate('potAdjustments', { items: [...(store.readPrivate('potAdjustments')?.items || []), item] });
   say(`Done. ${gbp(i.extraMonthly)} a month is lined up for ${i.name}.`);
+  chips = null;
   refresh();
   undoToast('Extra saving lined up', undo);
 }

@@ -3068,3 +3068,11 @@ ul.pl-list { list-style: none; }
 .pl-table th[scope="row"] { position: sticky; left: 0; text-align: left; background: #111527; }
 #upcoming-costs { max-width: 720px; margin: 0 auto; padding: 12px 16px 0; }
 #upcoming-costs:empty { display: none; }
+
+.pl-say { display: flex; gap: 8px; margin-top: 4px; }
+.pl-say .input-field { flex: 1; min-width: 0; min-height: 44px; font-size: 16px; }
+.pl-say .btn { min-width: 48px; min-height: 44px; }
+.pl-msg { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* The help button would sit on top of the message box. */
+body:has(#planner-screen[style*="block"]) #help-fab { display: none; }
