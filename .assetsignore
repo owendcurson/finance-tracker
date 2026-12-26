@@ -1,0 +1,13 @@
+# Files Cloudflare must not publish (same syntax as .gitignore)
+.git
+.claude
+.mcp.json
+.env*
+.gitignore
+.DS_Store
+tests
+firestore.rules
+firestore.indexes.json
+serve.json
+wrangler.jsonc
+README.md
