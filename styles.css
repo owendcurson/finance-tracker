@@ -3076,3 +3076,12 @@ ul.pl-list { list-style: none; }
 
 /* The help button would sit on top of the message box. */
 body:has(#planner-screen[style*="block"]) #help-fab { display: none; }
+
+.pl-inst { margin-bottom: 10px; }
+.pl-inst summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: #818cf8; }
+.pl-table table { width: 100%; }
+.pl-table td small { display: block; color: var(--text-secondary); white-space: normal; max-width: 130px; margin-left: auto; }
+.pl-bad td { background: rgba(255,107,104,0.14); }
+.pl-extra { margin-bottom: 12px; }
+.pl-extra .btn { flex: 1; min-height: 44px; }
+.pl-chat .btn[data-act='newchat'] { min-height: 44px; }

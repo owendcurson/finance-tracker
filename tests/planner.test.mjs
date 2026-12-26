@@ -116,3 +116,25 @@ test('a covered cost still shows what it does to the goal target', () => {
   assert.equal(hit.causedByCosts, 1200);
   assert.ok(hit.reachedAfter > hit.reachedWithout);
 });
+
+test('instalments are checked one payment at a time', () => {
+  const list = P.instalmentPlan({ total: 1000, deposit: 100, count: 4, due: '2027-06-10', today: TODAY });
+  assert.deepEqual(list.map(x => [x.date, x.amount]), [[TODAY, 100], ['2027-03-10', 225], ['2027-04-10', 225], ['2027-05-10', 225], ['2027-06-10', 225]]);
+  const goals = [goal('hol', 'Holiday Savings', 150, 100)];
+  const r = P.plan(input({ goals, expenses: [cost('trip', 1000, '2027-06-10', { instalments: list })] }));
+  // 650 goes in by June against 1000 due; each payment only counts its own new gap.
+  assert.deepEqual(r.coverage.map(c => c.shortfall), [0, 0, 100, 125, 125]);
+  assert.equal(r.short, 350);
+  assert.equal(P.payments(cost('a', 10, '2027-02-01', { instalments: [{ date: TODAY, amount: 5, paid: true }, { date: '2027-02-01', amount: 5 }] })).length, 1);
+});
+
+test('lighter months and planned withdrawals are counted, and shown by month', () => {
+  const goals = [goal('hol', 'Holiday Savings', 300, 100, { extra: [0, -100], moves: [{ date: '2027-03-01', amount: -200, label: 'Gift' }] })];
+  const i = input({ goals, expenses: [cost('trip', 400, '2027-03-20')] });
+  assert.equal(P.coverage(i)[0].shortfall, 200);
+  const rows = P.cashflow(i, 'hol', 3);
+  assert.deepEqual(rows.map(r => r.saved), [100, 0, 100]);
+  assert.deepEqual(rows.map(r => r.balance), [400, 400, -100]);
+  assert.equal(rows[1].change, -100);
+  assert.deepEqual(rows[2].out.map(o => o.name), ['trip', 'Gift']);
+});

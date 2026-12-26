@@ -69,18 +69,78 @@ function reachedOn(goal, paydays, delta, lump) {
   return i < 0 ? null : paydays[i];
 }
 
-/** How each upcoming cost stands on today's plans, taking shared goals into account. */
+/**
+ * Splits a cost into the payments still to make. A cost paid in one go is a
+ * single payment.
+ */
+export function payments(expense) {
+  const list = (expense.instalments || []);
+  if (!list.length) return [expense];
+  return list.map((p, i) => ({ ...expense, id: `${expense.id}#${i + 1}`, parentId: expense.id, name: `${expense.name} (payment ${i + 1} of ${list.length})`, amount: p.amount, date: p.date, paid: p.paid, instalments: undefined }))
+    .filter(p => !p.paid);
+}
+
+/**
+ * Splits an amount into a deposit and equal monthly payments ending on the date
+ * the full cost is due. The last payment takes any rounding.
+ * @returns {Array<{date: string, amount: number, paid: boolean}>}
+ */
+export function instalmentPlan({ total, deposit = 0, count, due, today }) {
+  const n = Math.max(1, Math.min(36, Math.floor(count) || 1));
+  const rest = round(total - deposit);
+  const each = Math.floor(rest / n * 100) / 100;
+  const [y, m, d] = due.split('-').map(Number);
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const last = new Date(Date.UTC(y, m - i, 0)).getUTCDate();
+    const date = new Date(Date.UTC(y, m - 1 - i, Math.min(d, last))).toISOString().slice(0, 10);
+    out.push({ date: date < today ? today : date, amount: i === 0 ? round(rest - each * (n - 1)) : each, paid: false });
+  }
+  if (deposit > 0) out.unshift({ date: today, amount: round(deposit), paid: false });
+  return out;
+}
+
+// Money already scheduled in or out of a goal by a date, such as a planned withdrawal.
+const movesBy = (goal, date) => sum((goal?.moves || []).filter(m => m.date <= date).map(m => m.amount));
+
+/**
+ * A goal month by month: what goes in, what comes out and what's left. A balance
+ * below zero means the payments that month are not covered.
+ */
+export function cashflow(input, goalId, count = HORIZON) {
+  const goal = input.goals.find(g => g.id === goalId);
+  if (!goal) return [];
+  const paydays = input.paydays.filter(d => d > input.today);
+  const due = upcoming(input.expenses).filter(e => e.fundingGoalId === goalId);
+  let balance = goal.balance, from = '';
+  return paydays.slice(0, count).map((date, i) => {
+    // A row runs up to and including its pay day.
+    const inRow = x => x.date > from && x.date <= date;
+    const out = [...due.filter(inRow).map(e => ({ name: e.name, amount: e.amount })), ...(goal.moves || []).filter(m => inRow(m) && m.amount < 0).map(m => ({ name: m.label || 'Withdrawal', amount: -m.amount }))];
+    const added = sum((goal.moves || []).filter(m => inRow(m) && m.amount > 0).map(m => m.amount));
+    const change = goal.extra?.[i] || 0;
+    const saved = round((goal.paused ? 0 : goal.monthly) + change + added);
+    balance = round(balance + saved - sum(out.map(o => o.amount)));
+    from = date;
+    return { date, saved, change, out, balance, short: balance < 0 };
+  });
+}
+
+/** How each upcoming payment stands on today's plans, taking shared goals into account. */
 export function coverage(input) {
   const { today, paydays, goals, expenses } = input;
-  const spent = {};
+  const spent = {}, counted = {};
   return upcoming(expenses).map(e => {
     const goal = goals.find(g => g.id === e.fundingGoalId);
     const k = paydaysUntil(paydays, today, e.date);
     // `extra` holds changes already agreed for later pay days, by month.
-    const have = goal ? round(goal.balance + (goal.paused ? 0 : goal.monthly) * k + sum((goal.extra || []).slice(0, k))) : 0;
-    const available = Math.max(0, round(have - (spent[e.fundingGoalId] || 0)));
-    spent[e.fundingGoalId] = round((spent[e.fundingGoalId] || 0) + e.amount);
-    const shortfall = Math.max(0, round(e.amount - available));
+    const have = goal ? round(goal.balance + (goal.paused ? 0 : goal.monthly) * k + sum((goal.extra || []).slice(0, k)) + movesBy(goal, e.date)) : 0;
+    const key = e.fundingGoalId || e.id;
+    const available = Math.max(0, round(have - (spent[key] || 0)));
+    spent[key] = round((spent[key] || 0) + e.amount);
+    // Only the part of the gap not already counted against an earlier payment.
+    const shortfall = Math.min(e.amount, Math.max(0, round(spent[key] - have - (counted[key] || 0))));
+    counted[key] = round((counted[key] || 0) + shortfall);
     const status = shortfall > 0 ? 'shortfall' : available < e.amount * 1.1 ? 'tight' : 'covered';
     return { expense: e, goal: goal || null, months: k, balanceNow: goal ? goal.balance : 0, available, shortfall, status };
   });
@@ -100,7 +160,7 @@ export function goalImpact(input) {
     if (!spend || !(goal.target > 0)) return null;
     const dated = goal.targetDate && goal.targetDate > today;
     const months = dated ? paydaysUntil(paydays, today, goal.targetDate) : 0;
-    const path = track(goal, ahead.length);
+    const path = track(goal, ahead.length).map((v, i) => round(v + movesBy(goal, ahead[i])));
     const without = months ? path[months - 1] : goal.balance;
     // Only costs paid by the target date count against it.
     const spentByThen = sum(costs.filter(e => !dated || e.date <= goal.targetDate).map(e => e.amount));
@@ -118,7 +178,7 @@ export function goalImpact(input) {
   }).filter(Boolean);
 }
 
-const upcoming = expenses => expenses.filter(e => e.status === 'upcoming').slice().sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+const upcoming = expenses => expenses.filter(e => e.status === 'upcoming').flatMap(payments).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 
 // ── Plan building ────────────────────────────────────────────────────────────
 // Each recipe is the order in which measures are tried for a shortfall.
@@ -252,7 +312,7 @@ function build(strategy, input, free) {
 
   return {
     id: strategy, strategy, name: STRATEGIES.find(s => s[0] === strategy)[1], feasible, stillShort: leftOver,
-    expenses: covered.map(c => ({ id: c.expense.id, name: c.expense.name, amount: c.expense.amount, date: c.expense.date, available: c.available, shortfall: c.shortfall, goalName: c.goal?.name || null, fundingGoalId: c.expense.fundingGoalId })),
+    expenses: covered.map(c => ({ id: c.expense.parentId || c.expense.id, name: c.expense.name, amount: c.expense.amount, date: c.expense.date, available: c.available, shortfall: c.shortfall, goalName: c.goal?.name || null, fundingGoalId: c.expense.fundingGoalId })),
     transfers, topUps, goalChanges, potChanges, freeByMonth, disruption,
     risk: usedShare >= 0.8 || !feasible ? 'high' : usedShare >= 0.4 || transfers.length ? 'medium' : 'low',
     working,
@@ -290,13 +350,13 @@ export function plan(input) {
 
 function alternatives(input, free, cover, closest) {
   const worst = cover.filter(c => c.shortfall > 0)[0];
-  const e = worst.expense;
+  const e = input.expenses.find(x => x.id === (worst.expense.parentId || worst.expense.id));
   const change = patch => ({ ...input, expenses: input.expenses.map(x => (x.id === e.id ? { ...x, ...patch } : x)) });
   const works = patch => STRATEGIES.some(([key]) => build(key, change(patch), free).feasible);
   let date = null;
-  if (e.flexible !== false) date = input.paydays.filter(d => d > e.date).slice(0, 24).find(d => works({ date: d })) || null;
+  if (e.flexible !== false && !e.instalments?.length) date = input.paydays.filter(d => d > e.date).slice(0, 24).find(d => works({ date: d })) || null;
   return {
-    expenseId: e.id, name: e.name,
+    expenseId: e.id, name: e.name, instalments: !!e.instalments?.length,
     canCover: Math.max(0, round(cover.reduce((s, c) => s + c.expense.amount, 0) - closest.stillShort)),
     stillShort: closest.stillShort,
     laterDate: date,

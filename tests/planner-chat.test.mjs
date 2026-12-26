@@ -45,3 +45,12 @@ test('changes, what-ifs and questions', () => {
 });
 
 test('no network or storage', () => assert.ok(!/fetch\(|XMLHttpRequest|localStorage|indexedDB/.test(source)));
+
+test('instalments, lighter months and money out', () => {
+  const a = read('£1200 holiday in June in 4 instalments');
+  assert.deepEqual([a.intent, a.amount, a.instalments], ['add', 1200, 4]);
+  assert.equal(read("I'll save £100 less in March").intent, 'less');
+  assert.equal(read('I need to skip saving in April').intent, 'less');
+  assert.equal(read("I'm taking £200 out of holiday savings in April").intent, 'withdraw');
+  assert.equal(read('the MOT cost is less now, £300').intent, 'update');
+});

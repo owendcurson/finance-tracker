@@ -118,6 +118,9 @@ async function _render(path, { silent = false } = {}) {
 
   if (state.unlocked) import('./savings-ui.js').then(m => m.closeSheet());
 
+  // The planner conversation is not kept once you leave it.
+  if (!path.startsWith('/savings/plan') && state.unlocked) import('./planner-ui.js').then(m => m.resetChat());
+
   // Anything read from a payslip is forgotten on leaving those screens.
   if (!path.startsWith('/payslips/') && state.unlocked) import('./payslip-ui.js').then(m => m.leave());
 

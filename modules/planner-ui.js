@@ -30,6 +30,14 @@ let lastCost = null; // what "use Trading 212 instead" refers to
 
 const say = (text, from = 'app') => chat.push({ from, text });
 
+// Forgets the conversation. Costs and plans already saved are kept.
+export function resetChat() {
+  chat = [];
+  asking = null;
+  chips = null;
+  lastCost = null;
+}
+
 // ── Keeping data ─────────────────────────────────────────────────────────────
 function snapshot() {
   const goals = JSON.stringify(state.savingsGoals);
@@ -65,10 +73,31 @@ export function expenseSheet({ id = null, goalId = '' } = {}) {
     <div class="field"><label for="cost-amount">Amount (£)</label><input id="cost-amount" class="input-field" inputmode="decimal" value="${existing ? existing.amount.toFixed(2) : ''}"></div>
     <div class="field"><label for="cost-date">Needed by</label><input id="cost-date" class="input-field" type="date" min="${D.today()}" value="${existing?.date || ''}"></div>
     <div class="field"><label for="cost-goal">Pay for it from</label><select id="cost-goal" class="input-field"><option value="">No savings goal</option>${goals.map(g => `<option value="${esc(g.id)}"${g.id === chosen ? ' selected' : ''}>${esc(g.goalName || g.potName)}</option>`).join('')}</select></div>
+    <details class="pl-inst"${existing?.instalments?.length ? ' open' : ''}><summary>Pay in instalments</summary>
+      <div class="field"><label for="cost-deposit">Deposit paid now (£, optional)</label><input id="cost-deposit" class="input-field" inputmode="decimal" value="${existing?.deposit || ''}"></div>
+      <div class="field"><label for="cost-count">Number of monthly payments after that</label><input id="cost-count" class="input-field" type="number" min="1" max="36" value="${existing?.count || ''}" placeholder="Leave empty to pay in one go"></div>
+      <div id="cost-preview" class="ps-small" aria-live="polite"></div></details>
     <label class="sv-choice"><input type="checkbox" id="cost-flexible"${existing?.flexible === false ? '' : ' checked'}><span>The date could move if needed</span></label>
     <p class="ps-small">Don't include registration numbers or other identifying details.</p>
     <p class="sv-error" id="cost-error" role="alert"></p>
     <button class="btn btn-primary ps-wide">Save</button></form>`);
+  const split = () => {
+    const total = S.parseAmount($('cost-amount').value), due = $('cost-date').value, count = Math.floor(Number($('cost-count').value));
+    const deposit = S.parseAmount($('cost-deposit').value) || 0;
+    if (!total || !due || !(count >= 1) || deposit >= total) return null;
+    // Payments already made stay as they were.
+    const paid = (existing?.instalments || []).filter(p => p.paid);
+    const spent = paid.reduce((t, p) => t + p.amount, 0);
+    if (spent >= total) return null;
+    const rest = P.instalmentPlan({ total: total - spent, deposit: paid.length ? 0 : deposit, count: paid.length ? Math.max(1, count + (deposit ? 1 : 0) - paid.length) : count, due, today: D.today() });
+    return [...paid, ...rest];
+  };
+  const preview = () => {
+    const list = split();
+    $('cost-preview').innerHTML = list ? `The last payment falls on the date above.<ul class="pl-list">${list.map(p => `<li>${shortDate(p.date)}: ${gbp(p.amount)}${p.paid ? ' (paid)' : ''}</li>`).join('')}</ul>` : '';
+  };
+  $('cost-form').addEventListener('input', preview);
+  preview();
   $('cost-form').addEventListener('submit', async e => {
     e.preventDefault();
     const name = sanitise($('cost-name').value).slice(0, 40), amount = S.parseAmount($('cost-amount').value), date = $('cost-date').value;
@@ -79,6 +108,9 @@ export function expenseSheet({ id = null, goalId = '' } = {}) {
       id: existing?.id || newId(), name, category: $('cost-category').value, amount, estimatedAmount: existing?.estimatedAmount ?? amount, date,
       flexible: $('cost-flexible').checked, fundingGoalId: $('cost-goal').value || null, status: 'upcoming', createdAt: existing?.createdAt || now, updatedAt: now,
     };
+    const list = split();
+    if (list) Object.assign(item, { instalments: list, deposit: S.parseAmount($('cost-deposit').value) || 0, count: Math.floor(Number($('cost-count').value)) });
+    else if ($('cost-count').value) { $('cost-error').textContent = 'Check the instalments: the deposit must be less than the total.'; return; }
     const planner = D.readPlanner();
     await D.writePlanner({ expenses: existing ? planner.expenses.map(x => (x.id === item.id ? item : x)) : [...planner.expenses, item] });
     closeSheet();
@@ -98,15 +130,94 @@ function costMore() {
     .querySelectorAll('[data-cost]').forEach(b => b.addEventListener('click', () => expenseSheet({ id: b.dataset.cost })));
 }
 
+// ── Lighter months and planned withdrawals ───────────────────────────────────
+const goalOptions = chosen => D.activeGoals().map(g => `<option value="${esc(g.id)}"${g.id === chosen ? ' selected' : ''}>${esc(g.goalName || g.potName)}</option>`).join('');
+
+/** Puts less into a goal in one future month, through the New Month review. */
+export function lessSheet({ goalId = '', amount = null, date = null } = {}) {
+  const input = D.plannerInput();
+  if (!input.goals.length) return toast('Add a savings goal first');
+  const months = input.paydays.filter(d => d > input.today).slice(0, 12);
+  const chosen = date ? months.findIndex(d => d.slice(0, 7) === date.slice(0, 7)) : 0;
+  openSheet('Put less in one month', `<form id="less-form" novalidate>
+    <div class="field"><label for="less-goal">Savings</label><select id="less-goal" class="input-field">${goalOptions(goalId)}</select></div>
+    <div class="field"><label for="less-month">Month</label><select id="less-month" class="input-field">${months.map((d, i) => `<option value="${i}"${i === Math.max(0, chosen) ? ' selected' : ''}>${monthName(d)}</option>`).join('')}</select></div>
+    <div class="field"><label for="less-amount">How much less (£)</label><input id="less-amount" class="input-field" inputmode="decimal" value="${amount || ''}"></div>
+    <p class="sv-error" id="less-error" role="alert"></p><button class="btn btn-primary ps-wide">Save</button></form>`);
+  $('less-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const id = $('less-goal').value, index = Number($('less-month').value), value = S.parseAmount($('less-amount').value);
+    const goal = D.plannerInput().goals.find(g => g.id === id);
+    const usual = goal.monthly + (goal.extra?.[index] || 0);
+    if (!value || value > usual) { $('less-error').textContent = `Enter up to ${gbp(Math.max(0, usual))}, the amount going in that month.`; return; }
+    const undo = snapshot(), schedule = [...Array(index).fill(0), -value];
+    const item = { id: newId(), goalId: id, potName: null, amount: schedule[0], schedule, mode: 'one-off', planName: `Less in ${monthName(months[index])}`, sourceTransactionId: null, transferId: null, createdAt: Date.now(), acknowledged: false, appliedToMonthId: null };
+    await store.writePrivate('potAdjustments', { items: [...(store.readPrivate('potAdjustments')?.items || []), item] });
+    closeSheet();
+    say(`Counted: ${gbp(value)} less into ${goal.name} in ${monthName(months[index])}. You'll confirm it when you add that month.`);
+    refresh();
+    undoToast('Lighter month added', undo);
+  });
+}
+
+/** Records money coming out of a goal on a future date. */
+export function takeOutSheet({ goalId = '', amount = null, date = null } = {}) {
+  if (!D.activeGoals().length) return toast('Add a savings goal first');
+  openSheet('Take money out on a date', `<form id="out-form" novalidate>
+    <div class="field"><label for="out-goal">From</label><select id="out-goal" class="input-field">${goalOptions(goalId)}</select></div>
+    <div class="field"><label for="out-amount">Amount (£)</label><input id="out-amount" class="input-field" inputmode="decimal" value="${amount || ''}"></div>
+    <div class="field"><label for="out-date">Date</label><input id="out-date" class="input-field" type="date" min="${D.today()}" value="${date && date >= D.today() ? date : ''}"></div>
+    <div class="field"><label for="out-note">What for (optional)</label><input id="out-note" class="input-field" maxlength="60"></div>
+    <p class="sv-error" id="out-error" role="alert"></p><button class="btn btn-primary ps-wide">Save</button></form>`);
+  $('out-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const goal = state.savingsGoals[$('out-goal').value], value = S.parseAmount($('out-amount').value), when = $('out-date').value;
+    if (!value || !when || when < D.today()) { $('out-error').textContent = 'Enter an amount and a date from today.'; return; }
+    const input = D.plannerInput();
+    // What the goal is expected to hold by then, after anything already planned.
+    const k = input.paydays.filter(d => d > input.today && d <= when).length;
+    const g = input.goals.find(x => x.id === goal.id);
+    const expected = g.balance + g.monthly * k + (g.extra || []).slice(0, k).reduce((t, v) => t + v, 0) + (g.moves || []).filter(m => m.date <= when).reduce((t, m) => t + m.amount, 0);
+    if (value > expected) { $('out-error').textContent = `${g.name} is only expected to have ${gbp(Math.max(0, expected))} by then.`; return; }
+    const undo = snapshot();
+    goal.transactions = [...(goal.transactions || []), { id: newId(), date: when, amount: value, type: 'withdrawal', note: sanitise($('out-note').value).slice(0, 60), linkedGoalId: null, transferId: null, createdAt: Date.now() }];
+    await saveGoal(goal.potName, goal);
+    closeSheet();
+    say(`Counted: ${gbp(value)} out of ${g.name} on ${shortDate(when)}.`);
+    refresh();
+    undoToast('Withdrawal planned', undo);
+  });
+}
+
+// Shows that instalments, lighter months and withdrawals are all in the sums.
+function monthTable(input) {
+  const ids = input.goals.filter(g => input.expenses.some(e => e.status === 'upcoming' && e.fundingGoalId === g.id) || g.moves?.length || g.extra?.some(v => v)).map(g => g.id);
+  return ids.map(id => {
+    const goal = input.goals.find(g => g.id === id), rows = P.cashflow(input, id);
+    const short = rows.find(r => r.short);
+    return `<div class="card"><h2>${esc(goal.name)}, month by month</h2>
+      <p class="ps-small">${short ? `<span class="pl-high">Short from ${monthName(short.date)}</span> by ${gbp(-short.balance)} on today's figures.` : 'Every payment is covered on today\'s figures.'} Now: ${gbp(goal.balance)}.</p>
+      <div class="pl-table"><table><tr><th>Month</th><th>Going in</th><th>Coming out</th><th>Left</th></tr>${rows.map(r => `<tr class="${r.short ? 'pl-bad' : ''}">
+        <td>${monthName(r.date)}</td>
+        <td>${gbp(r.saved)}${r.change ? `<small>${r.change < 0 ? gbp(-r.change) + ' less' : gbp(r.change) + ' more'}</small>` : ''}</td>
+        <td>${r.out.length ? r.out.map(o => `${gbp(o.amount)}<small>${esc(o.name)}</small>`).join('') : '–'}</td>
+        <td>${gbp(r.balance)}</td></tr>`).join('')}</table></div></div>`;
+  }).join('');
+}
+
 // ── Replies ──────────────────────────────────────────────────────────────────
 function reply(expenseId) {
   const result = P.plan(D.plannerInput());
-  const c = result.coverage.find(x => x.expense.id === expenseId);
+  // For instalments, speak about the first payment that's short, or the last one.
+  const mine = result.coverage.filter(x => (x.expense.parentId || x.expense.id) === expenseId);
+  const c = mine.find(x => x.shortfall) || mine[mine.length - 1];
   if (!c) return;
   const e = c.expense;
   if (!c.shortfall) {
     const hit = P.goalImpact(D.plannerInput()).find(i => i.goalId === e.fundingGoalId);
-    say(`${e.name} is covered. ${c.goal.name} will have ${gbp(c.available)} by ${shortDate(e.date)}${c.status === 'tight' ? ', with little to spare' : ''}.`);
+    say(e.parentId
+      ? `All ${mine.length} remaining payments are covered by ${c.goal.name}, up to the last on ${shortDate(e.date)}.`
+      : `${e.name} is covered. ${c.goal.name} will have ${gbp(c.available)} by ${shortDate(e.date)}${c.status === 'tight' ? ', with little to spare' : ''}.`);
     if (hit && (hit.gap || hit.reachedAfter !== hit.reachedWithout)) say(impactText(hit));
     return;
   }
@@ -139,7 +250,7 @@ function goalsAnswer() {
 const live = () => D.readPlanner().expenses.filter(e => e.status === 'upcoming');
 
 function helpText() {
-  say('You can type things like "I need £450 for an MOT in March", "the MOT is now £600", "what if I save £100 a month into my goal?" or "how much spare money do I have?"');
+  say('You can type things like "I need £450 for an MOT in March", "£1,200 holiday in June in 4 instalments", "I\'ll save £100 less in March", "I\'m taking £200 out in April" or "how much spare money do I have?"');
 }
 
 // Asks for whatever is still missing, one thing at a time, then saves the cost.
@@ -163,9 +274,11 @@ async function continueDraft() {
   }
   asking = null;
   const now = Date.now();
-  const item = { id: newId(), name: sanitise(d.name).slice(0, 40), category: d.category, amount: d.amount, estimatedAmount: d.amount, date: d.date, flexible: true, fundingGoalId: d.goalId, status: 'upcoming', createdAt: now, updatedAt: now };
+  const split = d.instalments > 1 ? P.instalmentPlan({ total: d.amount, count: d.instalments, due: d.date, today: D.today() }) : null;
+  const item = { id: newId(), name: sanitise(d.name).slice(0, 40), category: d.category, amount: d.amount, estimatedAmount: d.amount, date: d.date, flexible: true, fundingGoalId: d.goalId, status: 'upcoming', createdAt: now, updatedAt: now, ...(split ? { instalments: split } : {}) };
   await D.writePlanner({ expenses: [...D.readPlanner().expenses, item] });
   lastCost = item.id;
+  if (split) say(`Paid in ${split.length}: ${split.map(x => `${gbp(x.amount)} on ${shortDate(x.date)}`).join(', ')}.`);
   reply(item.id);
   suggest();
 }
@@ -242,13 +355,16 @@ async function answer(text) {
 
   const expense = live().find(e => e.id === found.expenseId) || live().find(e => e.id === lastCost) || (live().length === 1 ? live()[0] : null);
   if (found.intent === 'add') {
-    asking = { name: found.name, category: found.category, amount: found.amount, date: found.date && found.date >= D.today() ? found.date : null, goalId: found.goalId ?? undefined };
+    asking = { name: found.name, category: found.category, amount: found.amount, date: found.date && found.date >= D.today() ? found.date : null, goalId: found.goalId ?? undefined, instalments: found.instalments };
     return continueDraft();
   }
   if (found.intent === 'update') {
     if (!expense) { say(live().length ? 'Which cost do you mean? Say its name, for example "the MOT is now £600".' : 'There\'s no upcoming cost to change yet.'); return; }
     return changeCost(expense, found);
   }
+  if (found.intent === 'less') return lessSheet({ goalId: found.goalId, amount: found.amount, date: found.date });
+  if (found.intent === 'withdraw') return takeOutSheet({ goalId: found.goalId, amount: found.amount, date: found.date });
+  if (found.intent === 'instalments') return expense ? expenseSheet({ id: expense.id }) : say('Which cost is paid in instalments?');
   if (found.intent === 'whatif') return whatIf(found.amount, found.goalId);
   if (found.intent === 'cancel') return expense ? cancel(expense.id) : say('Which cost should I cancel?');
   if (found.intent === 'spare') {
@@ -298,7 +414,7 @@ export function showPlanner() {
   const input = D.plannerInput(), result = P.plan(input), planner = D.readPlanner();
   if (!chat.length) say(planner.expenses.some(e => e.status === 'upcoming') ? 'Here\'s how your upcoming costs look.' : 'Hi. Tell me about a cost that\'s coming up, such as an MOT, a repair or a holiday, and I\'ll show how to cover it.');
   const free = result.free;
-  const rows = result.coverage.map(c => `<li class="pl-cost" data-id="${esc(c.expense.id)}">
+  const rows = result.coverage.map(c => `<li class="pl-cost" data-id="${esc(c.expense.parentId || c.expense.id)}">
     <span class="pl-head"><strong>${esc(c.expense.name)}</strong>${chip(c.status)}</span>
     <span class="ps-small">${gbp(c.expense.amount)} by ${shortDate(c.expense.date)}${c.goal ? ' from ' + esc(c.goal.name) : ''}${c.shortfall ? ` · ${gbp(c.shortfall)} short` : ''}</span>
     <span class="pl-btns"><button type="button" class="btn btn-sm btn-outline" data-act="more">Cost changed</button>
@@ -314,7 +430,9 @@ export function showPlanner() {
       ${i.reachedAfter ? `<button type="button" class="btn btn-outline" data-act="shift">Move target to ${shortDate(i.reachedAfter)}</button>` : ''}</div></div>`).join('');
 
   root.innerHTML = `<h1 class="screen-title">Savings Planner</h1>
-    <div class="card pl-chat" aria-live="polite">${chat.slice(-8).map(m => `<p class="pl-msg pl-${m.from}">${esc(m.text)}</p>`).join('')}
+    <div class="card pl-chat" aria-live="polite">
+      <div class="pl-head"><span class="ps-small">This chat isn't saved.</span><button type="button" class="btn btn-sm btn-outline" data-act="newchat"><i class="ti ti-message-plus"></i> New chat</button></div>
+      ${chat.slice(-8).map(m => `<p class="pl-msg pl-${m.from}">${esc(m.text)}</p>`).join('')}
       <div class="pl-chips">${chips?.length
     ? chips.map((c, i) => `<button type="button" class="btn btn-sm btn-outline" data-chip="${i}">${esc(c.label || c)}</button>`).join('')
     : [['add', 'Add an expense'], ['changed', 'It cost more than expected'], ['options', 'Show my options'], ['goals', 'What happens to my goals?']]
@@ -323,6 +441,9 @@ export function showPlanner() {
     ${result.plans.length ? `<div class="pl-grid">${result.plans.map(planCard).join('')}</div>` : ''}
     ${result.alternatives ? alternativesCard(result.alternatives) : ''}
     ${impactCards}
+    ${monthTable(input)}
+    <div class="pl-btns pl-extra"><button type="button" class="btn btn-outline" data-act="less">Put less in one month</button>
+      <button type="button" class="btn btn-outline" data-act="out">Take money out on a date</button></div>
     ${rows ? `<div class="card"><h2>Upcoming costs</h2><ul class="pl-list pl-costs">${rows}</ul></div>` : ''}
     <div class="card"><h2>Your spare money</h2>
       <p class="ps-small">I plan with ${gbp(free.value)} a month, a careful figure: the lower of your 6-month average (${gbp(free.six)}) and 90% of your 3-month average (${gbp(free.three)}), less your buffer.</p>
@@ -366,6 +487,9 @@ export function showPlanner() {
     const id = e.target.closest('[data-id]')?.dataset.id;
     if (act === 'add') expenseSheet();
     else if (act === 'changed') costMore();
+    else if (act === 'less') lessSheet();
+    else if (act === 'newchat') { resetChat(); showPlanner(); $('pl-text')?.focus({ preventScroll: true }); }
+    else if (act === 'out') takeOutSheet();
     else if (act === 'more') expenseSheet({ id });
     else if (act === 'paid') paymentSheet(id);
     else if (act === 'cancel') cancel(id);
@@ -414,11 +538,12 @@ async function cancel(id) {
 function paymentSheet(id) {
   const e = D.readPlanner().expenses.find(x => x.id === id);
   if (!e) return;
-  openSheet(`Record payment: ${e.name}`, `<form id="pay-form" novalidate>
+  const nextPayment = P.payments(e)[0] || e;
+  openSheet(`Record payment: ${nextPayment.name}`, `<form id="pay-form" novalidate>
     <div class="field"><label for="pay-amount">Amount taken from savings (£)</label><input id="pay-amount" class="input-field" inputmode="decimal"></div>
     <div class="field"><label for="pay-goal">From</label><select id="pay-goal" class="input-field">${D.activeGoals().map(g => `<option value="${esc(g.id)}"${g.id === e.fundingGoalId ? ' selected' : ''}>${esc(g.goalName || g.potName)} (${gbp(goalBalance(g))})</option>`).join('')}<option value="">Not from savings</option></select></div>
     <p class="sv-error" id="pay-error" role="alert"></p><button class="btn btn-primary ps-wide">Mark as paid</button></form>`);
-  const fill = () => { const g = state.savingsGoals[$('pay-goal').value]; $('pay-amount').value = g ? Math.min(e.amount, goalBalance(g)).toFixed(2) : '0'; };
+  const fill = () => { const g = state.savingsGoals[$('pay-goal').value]; $('pay-amount').value = g ? Math.min(nextPayment.amount, goalBalance(g)).toFixed(2) : '0'; };
   $('pay-goal').addEventListener('change', fill);
   fill();
   $('pay-form').addEventListener('submit', async ev => {
@@ -434,9 +559,15 @@ function paymentSheet(id) {
       await saveGoal(goal.potName, goal);
     }
     const planner = D.readPlanner();
-    await D.writePlanner({ expenses: planner.expenses.map(x => (x.id === id ? { ...x, status: 'paid', updatedAt: Date.now() } : x)) });
+    await D.writePlanner({ expenses: planner.expenses.map(x => {
+      if (x.id !== id) return x;
+      // Tick off the next instalment; the cost is paid once none are left.
+      const n = (x.instalments || []).findIndex(p => !p.paid);
+      const list = x.instalments?.map((p, i) => (i === n ? { ...p, paid: true } : p));
+      return { ...x, ...(list ? { instalments: list } : {}), status: !list || list.every(p => p.paid) ? 'paid' : 'upcoming', updatedAt: Date.now() };
+    }) });
     closeSheet();
-    say(`${e.name} is paid. Nice one for planning ahead.`);
+    say(`${nextPayment.name} is paid. Nice one for planning ahead.`);
     refresh();
     undoToast('Payment recorded', undo);
   });

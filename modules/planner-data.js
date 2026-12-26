@@ -44,6 +44,8 @@ export function plannerInput(override = {}) {
       // Changes already waiting count towards what the goal will hold.
       extra: later(waiting.filter(x => x.goalId === g.id && x.mode === 'one-off')),
       monthly: S.monthlyAmount(g, state.financeHistory, adjustments),
+      // Withdrawals and deposits you've already dated in the future.
+      moves: (g.transactions || []).filter(t => t.date > today()).map(t => ({ date: t.date, amount: t.type === 'withdrawal' || t.type === 'transfer-out' ? -t.amount : t.amount, label: t.note || (t.type === 'withdrawal' ? 'Withdrawal' : 'Transfer') })),
       target: Number(g.targetAmount) || 0, targetDate: g.targetDate || '',
     })),
     pots: S.regularPots(state.financeHistory[0]),
