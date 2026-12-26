@@ -201,11 +201,58 @@ export async function sendInvite(request, env) {
   return sent.ok ? reply(200) : reply(502, 'send');
 }
 
+// ── Replying to a ticket ─────────────────────────────────────────────────────
+export function replyEmail(name, ticket, message, now = new Date()) {
+  const hello = name ? `Hi ${name},` : 'Hi,';
+  const banner = isNewYear(now) ? 'email-banner-nye.png' : 'email-banner.png';
+  const p = 'margin:0 0 16px;font-size:16px;line-height:1.6;color:#334155;';
+  return {
+    textContent: `${hello}\n\n${message}\n\nKind regards,\nPayUnite Support Team\n\nTicket ${ticket}`,
+    htmlContent: `<!DOCTYPE html><html lang="en"><body style="margin:0;padding:24px 12px;background:#eef0f7;font-family:Arial,Helvetica,sans-serif;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;">
+<tr><td style="background:#0a0e1a;color:#ffffff;text-align:center;"><img src="${SITE}/assets/${banner}" width="520" alt="PayUnite" style="display:block;width:100%;max-width:520px;height:auto;border:0;"></td></tr>
+<tr><td style="padding:28px 28px 12px;"><p style="${p}">${escapeHtml(hello)}</p>
+<p style="${p}white-space:pre-wrap;word-break:break-word;">${escapeHtml(message).replace(/&#13;/g, '')}</p>
+<p style="${p}">Kind regards,<br>PayUnite Support Team</p>
+<p style="${p}font-size:13px;color:#64748b;">Ticket ${ticket}. Reply to this email if you need more help.</p></td></tr>
+</table></body></html>`,
+  };
+}
+
+/** Administrators only. The address comes from the ticket, never from the request. */
+export async function sendReply(request, env) {
+  if (request.method !== 'POST') return reply(405, 'method');
+  const token = bearer(request), claims = claimsFrom(token);
+  if (!claims) return reply(401, 'signin');
+  const auth = { headers: { Authorization: `Bearer ${token}` } };
+  if (!(await fetch(`${DB}/admins/${claims.sub}`, auth)).ok) return reply(403, 'admin');
+
+  let body;
+  try { body = await request.json(); } catch (e) { return reply(400, 'request'); }
+  const id = String(body?.id || ''), message = String(body?.message || '').trim();
+  if (!/^PU-[A-Z2-9]{5}$/.test(id)) return reply(400, 'ticket');
+  if (!message || message.length > 4000) return reply(400, 'message');
+  const found = await fetch(`${DB}/tickets/${id}`, auth);
+  const fields = found.ok ? (await found.json()).fields : null;
+  const email = fields?.email?.stringValue;
+  if (!email) return reply(400, 'ticket');
+  if (!env.BREVO_API_KEY) return reply(503, 'setup');
+
+  const sent = await brevo(env, {
+    sender: { name: 'PayUnite Support', email: 'help@payunite.co.uk' },
+    replyTo: { email: 'help@payunite.co.uk' }, to: [{ email }],
+    subject: `[${id}] Your PayUnite feedback`,
+    ...replyEmail(String(fields.name?.stringValue || '').split(' ')[0], id, message),
+  });
+  return sent.ok ? reply(200) : reply(502, 'send');
+}
+
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (pathname === '/api/send-invite') return sendInvite(request, env);
     if (pathname === '/api/feedback') return sendFeedback(request, env);
+    if (pathname === '/api/ticket-reply') return sendReply(request, env);
     return env.ASSETS.fetch(request);
   },
 };
