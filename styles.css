@@ -3012,3 +3012,16 @@ html.privacy-hidden :is(.pu-money, .input-wrap input, canvas, .mini-chart) { fil
 .tip small { font-size: 0.82rem; color: var(--text-secondary); line-height: 1.5; }
 #tools-tips summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: #818cf8; font-size: 0.85rem; }
 #security-banner-wrap { max-width: 720px; margin: 0 auto; padding: 16px 16px 0; }
+
+/* Phones: each cost or benefit is a small block, so names get a full line. */
+@media (max-width: 600px) {
+  :is(#col-content, #benefits-content) table { display: block; width: 100%; min-width: 0; }
+  :is(#col-content, #benefits-content) thead { display: none; }
+  :is(#col-content, #benefits-content) :is(tbody, tfoot) { display: block; }
+  :is(#col-content, #benefits-content) tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; align-items: center; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  :is(#col-content, #benefits-content) tbody td { display: block; min-width: 0; padding: 0 !important; border: none !important; }
+  :is(#col-content, #benefits-content) tbody td:first-child { grid-column: 1 / -1; }
+  :is(#col-content, #benefits-content) tbody :is(select, .input-wrap, input[type="text"]) { width: 100% !important; }
+  :is(#col-content, #benefits-content) tfoot tr { display: flex; justify-content: space-between; }
+  :is(#col-content, #benefits-content) tfoot td:empty { display: none; }
+}
