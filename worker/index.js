@@ -90,6 +90,27 @@ export function feedbackReceipt(name, now = new Date()) {
   };
 }
 
+/** The message as it arrives at help@. Everything typed by the sender is escaped. */
+export function feedbackEmail({ kind, message, name, email, verified, page, version }, now = new Date()) {
+  const season = isNewYear(now);
+  const banner = season ? 'email-banner-nye.png' : 'email-banner.png';
+  const tag = { Problem: '#fee2e2;color:#991b1b', Idea: '#fef3c7;color:#92400e', Question: '#e0e7ff;color:#3730a3' }[kind];
+  const who = `${name || 'No name'} (${email || 'no email'}${verified ? '' : ', not verified'})`;
+  const row = (label, value) => `<tr><td style="padding:4px 16px 4px 0;color:#64748b;white-space:nowrap;vertical-align:top;">${label}</td><td style="padding:4px 0;color:#0f172a;word-break:break-word;">${escapeHtml(value || '-')}</td></tr>`;
+  const reply = email ? `<p style="text-align:center;margin:24px 0 8px;"><a href="mailto:${escapeHtml(encodeURIComponent(email).replace('%40', '@'))}?subject=${encodeURIComponent('Your PayUnite feedback')}" style="display:inline-block;${season ? 'background:#e8c87a;color:#191204;' : 'background:#4f46e5;color:#ffffff;'}text-decoration:none;font-weight:bold;font-size:15px;padding:12px 28px;border-radius:10px;">Reply to ${escapeHtml(name.split(' ')[0] || 'sender')}</a></p>` : '';
+  return {
+    textContent: `${kind}\n\n${message}\n\n---\nFrom: ${who}\nPage: ${page}\nVersion: ${version}`,
+    htmlContent: `<!DOCTYPE html><html lang="en"><body style="margin:0;padding:24px 12px;background:#eef0f7;font-family:Arial,Helvetica,sans-serif;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;">
+<tr><td style="background:#0a0e1a;color:#ffffff;text-align:center;"><img src="${SITE}/assets/${banner}" width="520" alt="PayUnite" style="display:block;width:100%;max-width:520px;height:auto;border:0;"></td></tr>
+<tr><td style="padding:24px 28px;">
+<p style="margin:0 0 16px;"><span style="display:inline-block;background:${tag};font-size:12px;font-weight:bold;letter-spacing:1px;padding:5px 12px;border-radius:20px;">${kind.toUpperCase()}</span></p>
+<div style="background:#f8fafc;border-left:4px solid #818cf8;border-radius:8px;padding:16px;font-size:16px;line-height:1.6;color:#0f172a;white-space:pre-wrap;word-break:break-word;">${escapeHtml(message)}</div>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:20px;font-size:14px;">${row('From', name)}${row('Email', email + (verified ? '' : ' (not verified)'))}${row('Page', page)}${row('Version', version)}</table>
+${reply}</td></tr></table></body></html>`,
+  };
+}
+
 export async function sendFeedback(request, env) {
   if (request.method !== 'POST') return reply(405, 'method');
   const token = bearer(request), claims = claimsFrom(token);
@@ -116,8 +137,9 @@ export async function sendFeedback(request, env) {
   const sent = await brevo(env, {
     to: [{ email: 'help@payunite.co.uk' }],
     ...(email && { replyTo: { email } }),
-    subject: `PayUnite feedback: ${kind}`,
-    textContent: `${message}\n\n---\nFrom: ${name || 'No name'} <${email}>${claims.email_verified ? '' : ' (not verified)'}\nPage: ${page}\nVersion: ${version}`,
+    sender: { ...FROM, name: 'PayUnite Feedback' },
+    subject: `${kind} from ${name || email || 'a PayUnite user'}`,
+    ...feedbackEmail({ kind, message, name, email, verified: !!claims.email_verified, page, version }),
   });
   if (!sent.ok) return reply(502, 'send');
 
