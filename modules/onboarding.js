@@ -1,3 +1,4 @@
+import { mountPayDay } from './payday-ui.js';
 import { state } from './state.js';
 import { $, fmt, toast } from './utils.js';
 import { SAVINGS_CATS, ACCOUNT_GROUPS } from './constants.js';
@@ -17,15 +18,7 @@ export function initOnboarding() {
 }
 
 function _populateObPayday() {
-  const sel = $('ob-payday'); if (!sel || sel.options.length > 1) return;
-  sel.innerHTML = '';
-  for (let i = 1; i <= 28; i++) {
-    const opt = document.createElement('option');
-    opt.value = i;
-    opt.textContent = i + (i===1||i===21?'st':i===2||i===22?'nd':i===3||i===23?'rd':'th');
-    if (i === (state.payDay || 23)) opt.selected = true;
-    sel.appendChild(opt);
-  }
+  const sel = $('ob-payday'); if (sel) mountPayDay(sel, state.payDay);
 }
 
 export function closeOnboarding() {
@@ -54,7 +47,8 @@ export function obNext() {
     }
   }
   if (obStep === 2) {
-    const pd = parseInt($('ob-payday')?.value)||23;
+    const pd = $('ob-payday')?._payDay ? $('ob-payday')._payDay.value() : 23;
+    if (pd === null) { toast('Choose a pay date you know'); return; }
     state.payDay = pd;
     import('./secure-store.js').then(m => m.writePrivate('payDay', { payDay: pd }));
     import('./payday.js').then(m => m.initBH());

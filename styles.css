@@ -3152,3 +3152,6 @@ body:has(#planner-screen[style*="block"]) #help-fab { display: none; }
 .site-footer a { color: #c7cbff; font-size: 0.9rem; text-decoration: none; padding: 6px 0; }
 .site-footer a:hover, .site-footer a:focus-visible { text-decoration: underline; }
 .site-footer p { margin: 12px 0 0; font-size: 0.75rem; color: #8b93a7; }
+
+.payday-anchor { margin-top: 10px; }
+.payday-anchor .input-field { width: 100%; margin-top: 4px; }

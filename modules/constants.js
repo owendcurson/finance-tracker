@@ -21,19 +21,7 @@ export const SL_PLANS = {
 };
 
 // Bank holidays (MM-DD format → name)
-export const BH_RAW = {
-  '01-01':"New Year's Day",'01-03':"New Year's Day (sub)",
-  '03-26':'Good Friday','03-29':'Good Friday','04-01':'Easter Monday',
-  '04-03':'Good Friday','04-06':'Easter Monday','04-14':'Good Friday',
-  '04-17':'Easter Monday','04-18':'Good Friday','04-21':'Easter Monday',
-  '05-01':'Early May','05-03':'Early May','05-04':'Early May',
-  '05-05':'Early May','05-06':'Early May',
-  '05-25':'Spring','05-26':'Spring','05-27':'Spring','05-29':'Spring','05-31':'Spring',
-  '08-25':'Summer','08-26':'Summer','08-28':'Summer','08-30':'Summer','08-31':'Summer',
-  '12-25':'Christmas Day','12-26':'Boxing Day',
-  '12-27':'Christmas Day (sub)','12-28':'Boxing Day (sub)',
-};
-// BH as YYYY-MM-DD → true (date-based lookup)
+// Bank holidays as YYYY-MM-DD → name, filled in by initBH() in payday.js
 export const BH = {};
 
 export const MF = ['January','February','March','April','May','June','July','August','September','October','November','December'];

@@ -43,7 +43,7 @@ export function calcAchievements() {
   const sorted = state.financeHistory.slice().sort((a,b) => new Date(a.year,a.month)-new Date(b.year,b.month));
   if (sorted.length >= 1) u.first_step = true;
   const latest = sorted[sorted.length-1];
-  if (latest && latest.salary>0 && state.payDay>0 && (latest.pots||[]).length>=3) u.all_set_up = true;
+  if (latest && latest.salary>0 && !!state.payDay && (latest.pots||[]).length>=3) u.all_set_up = true;
   const ebKey = 'early_bird_'+new Date().getFullYear();
   if (isPaydayToday()) localStorage.setItem(ebKey,'1');
   if (localStorage.getItem(ebKey)) u.early_bird = true;
