@@ -12,7 +12,7 @@ import { saveGoal, goalBalance } from './goals.js';
 import { openSheet, closeSheet, undoToast } from './savings-ui.js';
 import * as P from './planner.js';
 import * as D from './planner-data.js';
-import { understand, readAmount, readDate } from './planner-chat.js';
+import { understand, readAmount, readDate, readSchedule } from './planner-chat.js';
 
 const { gbp, shortDate } = P;
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -74,32 +74,56 @@ export function expenseSheet({ id = null, goalId = '' } = {}) {
     <div class="field"><label for="cost-date">Needed by</label><input id="cost-date" class="input-field" type="date" min="${D.today()}" value="${existing?.date || ''}"></div>
     <div class="field"><label for="cost-goal">Pay for it from</label><select id="cost-goal" class="input-field"><option value="">No savings goal</option>${goals.map(g => `<option value="${esc(g.id)}"${g.id === chosen ? ' selected' : ''}>${esc(g.goalName || g.potName)}</option>`).join('')}</select></div>
     <details class="pl-inst"${existing?.instalments?.length ? ' open' : ''}><summary>Pay in instalments</summary>
-      <div class="field"><label for="cost-deposit">Deposit paid now (£, optional)</label><input id="cost-deposit" class="input-field" inputmode="decimal" value="${existing?.deposit || ''}"></div>
-      <div class="field"><label for="cost-count">Number of monthly payments after that</label><input id="cost-count" class="input-field" type="number" min="1" max="36" value="${existing?.count || ''}" placeholder="Leave empty to pay in one go"></div>
-      <div id="cost-preview" class="ps-small" aria-live="polite"></div></details>
+      <p class="ps-small">Set each payment's own date and amount. The total and final date above follow these.</p>
+      <div id="cost-rows"></div>
+      <button type="button" class="btn btn-outline ps-wide" id="cost-add-row">Add a payment</button>
+      <div class="pl-split"><input id="cost-count" class="input-field" type="number" min="2" max="36" placeholder="How many?" aria-label="Number of equal monthly payments">
+        <button type="button" class="btn btn-outline" id="cost-split">Split evenly by month</button></div>
+      <p class="ps-small" id="cost-sum" aria-live="polite"></p></details>
     <label class="sv-choice"><input type="checkbox" id="cost-flexible"${existing?.flexible === false ? '' : ' checked'}><span>The date could move if needed</span></label>
     <p class="ps-small">Don't include registration numbers or other identifying details.</p>
     <p class="sv-error" id="cost-error" role="alert"></p>
     <button class="btn btn-primary ps-wide">Save</button></form>`);
-  const split = () => {
-    const total = S.parseAmount($('cost-amount').value), due = $('cost-date').value, count = Math.floor(Number($('cost-count').value));
-    const deposit = S.parseAmount($('cost-deposit').value) || 0;
-    if (!total || !due || !(count >= 1) || deposit >= total) return null;
-    // Payments already made stay as they were.
-    const paid = (existing?.instalments || []).filter(p => p.paid);
-    const spent = paid.reduce((t, p) => t + p.amount, 0);
-    if (spent >= total) return null;
-    const rest = P.instalmentPlan({ total: total - spent, deposit: paid.length ? 0 : deposit, count: paid.length ? Math.max(1, count + (deposit ? 1 : 0) - paid.length) : count, due, today: D.today() });
-    return [...paid, ...rest];
+  // The payments being edited. Paid ones are shown but can't be changed.
+  let rows = (existing?.instalments || []).map(p => ({ ...p }));
+  const drawRows = () => {
+    $('cost-rows').innerHTML = rows.map((p, i) => `<div class="pl-row-edit">
+      <input class="input-field" type="date" data-date="${i}" value="${p.date}" aria-label="Date of payment ${i + 1}"${p.paid ? ' disabled' : ''}>
+      <input class="input-field" inputmode="decimal" data-amount="${i}" value="${p.amount}" aria-label="Amount of payment ${i + 1}" placeholder="£"${p.paid ? ' disabled' : ''}>
+      ${p.paid ? '<span class="ps-small">Paid</span>' : `<button type="button" class="sheet-x" data-drop="${i}" aria-label="Remove payment ${i + 1}">×</button>`}</div>`).join('');
+    total();
   };
-  const preview = () => {
-    const list = split();
-    $('cost-preview').innerHTML = list ? `The last payment falls on the date above.<ul class="pl-list">${list.map(p => `<li>${shortDate(p.date)}: ${gbp(p.amount)}${p.paid ? ' (paid)' : ''}</li>`).join('')}</ul>` : '';
+  // With payments listed, the total and the final date come from them.
+  const total = () => {
+    const sum = Math.round(rows.reduce((t, p) => t + (S.parseAmount(p.amount) || 0), 0) * 100) / 100;
+    const last = rows.map(p => p.date).filter(Boolean).sort().pop() || '';
+    $('cost-amount').readOnly = $('cost-date').readOnly = rows.length > 0;
+    if (rows.length) { $('cost-amount').value = sum ? sum.toFixed(2) : ''; $('cost-date').value = last; }
+    $('cost-sum').textContent = rows.length ? `${rows.length} payment${rows.length === 1 ? '' : 's'}, ${gbp(sum)} in total.` : '';
   };
-  $('cost-form').addEventListener('input', preview);
-  preview();
+  $('cost-rows').addEventListener('input', e => {
+    const { date, amount } = e.target.dataset;
+    if (date !== undefined) rows[date].date = e.target.value;
+    if (amount !== undefined) rows[amount].amount = e.target.value;
+    total();
+  });
+  $('cost-rows').addEventListener('click', e => {
+    const i = e.target.closest('[data-drop]')?.dataset.drop;
+    if (i !== undefined) { rows.splice(Number(i), 1); drawRows(); }
+  });
+  $('cost-add-row').addEventListener('click', () => { rows.push({ date: '', amount: '', paid: false }); drawRows(); });
+  $('cost-split').addEventListener('click', () => {
+    const amount = S.parseAmount($('cost-amount').value), due = $('cost-date').value, count = Math.floor(Number($('cost-count').value));
+    if (!amount || !due || !(count >= 2)) { $('cost-error').textContent = 'Enter the total, the final date and how many payments.'; return; }
+    $('cost-error').textContent = '';
+    rows = P.instalmentPlan({ total: amount, count, due, today: D.today() });
+    drawRows();
+  });
+  drawRows();
   $('cost-form').addEventListener('submit', async e => {
     e.preventDefault();
+    if (rows.some(p => !p.date || !S.parseAmount(p.amount))) { $('cost-error').textContent = 'Give every payment a date and an amount.'; return; }
+    if (rows.some(p => !p.paid && p.date < D.today())) { $('cost-error').textContent = 'Payments still to make must be today or later.'; return; }
     const name = sanitise($('cost-name').value).slice(0, 40), amount = S.parseAmount($('cost-amount').value), date = $('cost-date').value;
     if (!name || !amount || !date) { $('cost-error').textContent = 'Enter a name, an amount and a date.'; return; }
     if (date < D.today() && !existing) { $('cost-error').textContent = 'Choose today or a later date.'; return; }
@@ -108,9 +132,7 @@ export function expenseSheet({ id = null, goalId = '' } = {}) {
       id: existing?.id || newId(), name, category: $('cost-category').value, amount, estimatedAmount: existing?.estimatedAmount ?? amount, date,
       flexible: $('cost-flexible').checked, fundingGoalId: $('cost-goal').value || null, status: 'upcoming', createdAt: existing?.createdAt || now, updatedAt: now,
     };
-    const list = split();
-    if (list) Object.assign(item, { instalments: list, deposit: S.parseAmount($('cost-deposit').value) || 0, count: Math.floor(Number($('cost-count').value)) });
-    else if ($('cost-count').value) { $('cost-error').textContent = 'Check the instalments: the deposit must be less than the total.'; return; }
+    if (rows.length) item.instalments = rows.map(p => ({ date: p.date, amount: S.parseAmount(p.amount), paid: !!p.paid })).sort((a, b) => a.date.localeCompare(b.date));
     const planner = D.readPlanner();
     await D.writePlanner({ expenses: existing ? planner.expenses.map(x => (x.id === item.id ? item : x)) : [...planner.expenses, item] });
     closeSheet();
@@ -274,7 +296,7 @@ async function continueDraft() {
   }
   asking = null;
   const now = Date.now();
-  const split = d.instalments > 1 ? P.instalmentPlan({ total: d.amount, count: d.instalments, due: d.date, today: D.today() }) : null;
+  const split = d.schedule?.length ? d.schedule : d.instalments > 1 ? P.instalmentPlan({ total: d.amount, count: d.instalments, due: d.date, today: D.today() }) : null;
   const item = { id: newId(), name: sanitise(d.name).slice(0, 40), category: d.category, amount: d.amount, estimatedAmount: d.amount, date: d.date, flexible: true, fundingGoalId: d.goalId, status: 'upcoming', createdAt: now, updatedAt: now, ...(split ? { instalments: split } : {}) };
   await D.writePlanner({ expenses: [...D.readPlanner().expenses, item] });
   lastCost = item.id;
@@ -297,11 +319,24 @@ function suggest() {
   if (live().length) chips.push('What happens to my goals?', 'How much spare money do I have?');
 }
 
-async function changeCost(expense, { amount, date }) {
+async function changeCost(expense, { amount, date, schedule }) {
   const patch = { ...(amount ? { amount } : {}), ...(date ? { date } : {}), updatedAt: Date.now(), reminded: false };
+  if (schedule?.length) patch.instalments = [...(expense.instalments || []).filter(p => p.paid), ...schedule];
+  else if (expense.instalments?.length) {
+    let list = amount ? P.rescale(expense.instalments, amount) : expense.instalments;
+    if (!list) return say(`You've already paid that much towards ${expense.name}.`);
+    // A new date moves the final payment; the others keep theirs.
+    if (date) list = list.map((p, i) => (i === list.length - 1 ? { ...p, date } : p)).sort((a, b) => a.date.localeCompare(b.date));
+    patch.instalments = list;
+    say(amount ? 'I spread the new total across the payments still to make.' : 'I moved the final payment.');
+  }
+  if (patch.instalments) {
+    patch.amount = Math.round(patch.instalments.reduce((t, p) => t + p.amount, 0) * 100) / 100;
+    patch.date = patch.instalments.map(p => p.date).sort().pop();
+  }
   await D.writePlanner({ expenses: D.readPlanner().expenses.map(e => (e.id === expense.id ? { ...e, ...patch } : e)) });
   lastCost = expense.id;
-  say(`Updated: ${expense.name} is ${gbp(amount || expense.amount)} by ${shortDate(date || expense.date)}.`);
+  say(`Updated: ${expense.name} is ${gbp(patch.amount || expense.amount)} by ${shortDate(patch.date || expense.date)}.`);
   reply(expense.id);
   suggest();
 }
@@ -355,7 +390,7 @@ async function answer(text) {
 
   const expense = live().find(e => e.id === found.expenseId) || live().find(e => e.id === lastCost) || (live().length === 1 ? live()[0] : null);
   if (found.intent === 'add') {
-    asking = { name: found.name, category: found.category, amount: found.amount, date: found.date && found.date >= D.today() ? found.date : null, goalId: found.goalId ?? undefined, instalments: found.instalments };
+    asking = { name: found.name, category: found.category, amount: found.amount, date: found.date && found.date >= D.today() ? found.date : null, goalId: found.goalId ?? undefined, instalments: found.instalments, schedule: found.schedule };
     return continueDraft();
   }
   if (found.intent === 'update') {

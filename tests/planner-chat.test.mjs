@@ -54,3 +54,11 @@ test('instalments, lighter months and money out', () => {
   assert.equal(read("I'm taking £200 out of holiday savings in April").intent, 'withdraw');
   assert.equal(read('the MOT cost is less now, £300').intent, 'update');
 });
+
+test('payments on set dates with different amounts', () => {
+  const r = read('holiday: £200 deposit now, £500 on 3 March and £1,300 in August');
+  assert.equal(r.intent, 'add');
+  assert.deepEqual(r.schedule.map(p => [p.date, p.amount]), [['2026-12-26', 200], ['2027-03-03', 500], ['2027-08-01', 1300]]);
+  assert.deepEqual([r.amount, r.date, r.name], [2000, '2027-08-01', 'Holiday']);
+  assert.equal(read('£450 MOT in March').schedule.length, 0);
+});

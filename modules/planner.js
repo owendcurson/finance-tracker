@@ -100,6 +100,24 @@ export function instalmentPlan({ total, deposit = 0, count, due, today }) {
   return out;
 }
 
+/**
+ * Shares a new total across the payments still to make, keeping their dates.
+ * @returns {Array|null} Null if the total is no more than what's already paid
+ */
+export function rescale(instalments, total) {
+  const paid = sum(instalments.filter(p => p.paid).map(p => p.amount));
+  const open = instalments.filter(p => !p.paid);
+  const rest = round(total - paid), was = sum(open.map(p => p.amount));
+  if (!open.length || rest <= 0 || was <= 0) return null;
+  let given = 0, n = 0;
+  return instalments.map(p => {
+    if (p.paid) return p;
+    const amount = ++n === open.length ? round(rest - given) : Math.floor(p.amount / was * rest * 100) / 100;
+    given = round(given + amount);
+    return { ...p, amount };
+  });
+}
+
 // Money already scheduled in or out of a goal by a date, such as a planned withdrawal.
 const movesBy = (goal, date) => sum((goal?.moves || []).filter(m => m.date <= date).map(m => m.amount));
 

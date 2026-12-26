@@ -138,3 +138,10 @@ test('lighter months and planned withdrawals are counted, and shown by month', (
   assert.equal(rows[1].change, -100);
   assert.deepEqual(rows[2].out.map(o => o.name), ['trip', 'Gift']);
 });
+
+test('a new total is shared across unpaid payments, keeping their dates', () => {
+  const list = [{ date: '2027-02-01', amount: 200, paid: true }, { date: '2027-03-15', amount: 500, paid: false }, { date: '2027-08-02', amount: 300, paid: false }];
+  const next = P.rescale(list, 1400);
+  assert.deepEqual(next.map(p => [p.date, p.amount]), [['2027-02-01', 200], ['2027-03-15', 750], ['2027-08-02', 450]]);
+  assert.equal(P.rescale(list, 200), null);
+});

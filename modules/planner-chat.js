@@ -65,6 +65,22 @@ const goalIn = (text, goals) => goals.find(g => text.toLowerCase().includes(g.na
   || goals.find(g => g.name.toLowerCase().split(/\s+/).some(w => w.length > 3 && !/saving|fund/.test(w) && new RegExp(`\\b${w.replace(/[^a-z0-9]/g, '')}\\b`, 'i').test(text)));
 
 /**
+ * Payments written out one by one, for example
+ * "£200 deposit now, £500 on 3 March and £300 in May".
+ * @returns {Array<{date: string, amount: number, paid: boolean}>} Empty unless there are at least two
+ */
+export function readSchedule(text, today) {
+  const out = [];
+  for (const part of String(text).split(/,\s+|;|\+|\band\b|\bthen\b|\n/i)) {
+    const now = /\b(now|today|deposit)\b/i.test(part);
+    const { date, rest } = readDate(part, today);
+    const amount = readAmount(rest);
+    if (amount && (date || now)) out.push({ date: date || today, amount, paid: false });
+  }
+  return out.length > 1 ? out.sort((a, b) => a.date.localeCompare(b.date)) : [];
+}
+
+/**
  * @param {string} text - What was typed
  * @param {{ today: string, goals: Array<{id,name}>, expenses: Array<{id,name}> }} context
  * @returns {{ intent: string, amount: number|null, date: string|null, goalId: string|null, name: string, category: string, expenseId: string|null }}
@@ -86,11 +102,18 @@ export function understand(text, { today, goals = [], expenses = [] }) {
     category: thing ? thing[2] : 'other',
   };
 
+  out.schedule = readSchedule(raw, today);
   const count = t.match(/\b(\d{1,2}|two|three|four|five|six|twelve)\s+(?:monthly\s+)?(?:instal?ments?|payments?)\b/);
   out.instalments = count ? ({ two: 2, three: 3, four: 4, five: 5, six: 6, twelve: 12 }[count[1]] || +count[1]) : /\binstal?ments?\b/.test(t) ? -1 : 0;
   if (count) out.amount = readAmount(withoutGoal.toLowerCase().replace(count[0], ' '));
 
-  if (/\b(less|skip|miss|reduce|lower)\b/.test(t) && /\b(save|saving|put|putting|pay(?:ing)? in|add|month)\b|\bskip\b|\bmiss\b/.test(t) && !/\b(cost|price)\b/.test(t)) out.intent = 'less';
+  if (out.schedule.length) {
+    out.amount = Math.round(out.schedule.reduce((s, p) => s + p.amount, 0) * 100) / 100;
+    out.date = out.schedule[out.schedule.length - 1].date;
+  }
+
+  if (out.schedule.length && !/\b(less|skip|withdraw\w*|take|taking)\b/.test(t)) out.intent = 'add';
+  else if (/\b(less|skip|miss|reduce|lower)\b/.test(t) && /\b(save|saving|put|putting|pay(?:ing)? in|add|month)\b|\bskip\b|\bmiss\b/.test(t) && !/\b(cost|price)\b/.test(t)) out.intent = 'less';
   else if (/\b(take|taking|withdraw\w*|need)\b.*\b(out|from)\b|\bwithdraw/.test(t) && !/\b(afford|cost)\b/.test(t) && (goal || /\b(out|withdraw)/.test(t))) out.intent = 'withdraw';
   else if (out.instalments && existing && !out.amount) out.intent = 'instalments';
   else if (/\b(what if|if i (?:save|put|add|pay))\b/.test(t) || (amount && /\b(a|per|each|every) month\b|\bmonthly\b/.test(t) && /\b(save|put|add)\b/.test(t))) out.intent = 'whatif';

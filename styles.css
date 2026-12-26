@@ -3085,3 +3085,7 @@ body:has(#planner-screen[style*="block"]) #help-fab { display: none; }
 .pl-extra { margin-bottom: 12px; }
 .pl-extra .btn { flex: 1; min-height: 44px; }
 .pl-chat .btn[data-act='newchat'] { min-height: 44px; }
+
+.pl-row-edit { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 44px; gap: 6px; align-items: center; margin-bottom: 6px; }
+.pl-split { display: flex; gap: 8px; }
+.pl-split .input-field { flex: 1; min-width: 0; }
