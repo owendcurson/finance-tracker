@@ -124,3 +124,4 @@ html[data-theme-season="nye"] #header-logo span span:first-child { color: #f6e6b
 html[data-theme-season="nye"] #header-logo span span:last-child { color: #e8c87a !important; }
 html[data-theme-season="nye"] .vault-brand > span { color: #f6e6b4; }
 html[data-theme-season="nye"] .vault-brand em { color: #e8c87a; }
+html[data-theme-season="nye"] #auth-logo-mark { background: none !important; box-shadow: none !important; margin-left: auto; margin-right: auto; }

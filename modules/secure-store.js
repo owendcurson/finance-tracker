@@ -175,6 +175,21 @@ export async function isAdmin(uid) {
   catch (e) { return false; }
 }
 
+/**
+ * Looks a code up before there is an account.
+ * @returns {'ok'|'bad'|'unknown'} 'unknown' when the rules don't allow looking yet
+ */
+export async function checkInvite(code) {
+  if (code.includes('/')) return 'bad';
+  try {
+    const snap = await getDocFromServer(_inviteRef(code));
+    return snap.exists() && !snap.data().usedBy ? 'ok' : 'bad';
+  } catch (e) {
+    if (e?.code === 'permission-denied') return 'unknown';
+    throw e;
+  }
+}
+
 /** Uses a code once: the membership and the used mark are written together. */
 export async function redeemInvite(uid, code) {
   await runTransaction(db, async tx => {
