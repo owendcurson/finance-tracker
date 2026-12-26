@@ -997,7 +997,7 @@ export async function exportYTDExcel() {
 }
 
 // Complete backup of everything that is about to be encrypted.
-export async function exportAllExcel(data, local) {
+export async function exportAllExcel(data, local, filename) {
   await loadScript(XLSX_CDN);
   if (!window.XLSX) throw new Error('export-unavailable');
   const X = window.XLSX.utils, wb = X.book_new();
@@ -1011,6 +1011,10 @@ export async function exportAllExcel(data, local) {
     ...months.flatMap(h => (h.pots||[]).map(p => [MF[h.month]+' '+h.year, p.name, p.amount, p.target||'', p.account||'']))]);
   add('Savings goals', [['Pot','Goal','Saved','Target','Start','Target date'],
     ...Object.values({ ...local.goals, ...data.goals }).map(g => [g.potName, g.goalName, g.currentSaved, g.targetAmount, g.startDate, g.targetDate])]);
+  add('Transactions', [['Goal','Date','Type','Amount','Note'],
+    ...Object.values(data.goals).flatMap(g => (g.transactions||[]).map(t => [g.goalName||g.potName, t.date, t.type, t.amount, t.note]))]);
+  add('Payslips', [['Month','Paid','Gross','Tax','NI','Pension','Employer pension','Student loan','Net','Total paid'],
+    ...months.flatMap(h => (h.payslips||[]).map(p => [MF[h.month]+' '+h.year, p.paymentDate, p.gross, p.paye, p.ni, p.pensionEmployee, p.pensionEmployer, p.studentLoan, p.net, p.totalPay]))]);
   add('Notifications', [['Time','Title','Message'], ...data.inbox.map(i => [i.time, i.title, i.body])]);
   const other = [['Setting','Field','Value']];
   const flat = (name, value) => {
@@ -1020,7 +1024,7 @@ export async function exportAllExcel(data, local) {
   flat('', data.settings);
   flat('device', { payDay: local.payDay, draft: local.draft, studentLoan: local.studentLoan, pension: local.pension, taxCode: local.taxCode, budget: local.budget, costOfLiving: local.costOfLiving, benefits: local.benefits });
   add('Settings', other);
-  window.XLSX.writeFile(wb, 'payunite-backup-'+ds(new Date())+'.xlsx');
+  window.XLSX.writeFile(wb, filename || 'payunite-backup-'+ds(new Date())+'.xlsx');
 }
 
 export async function exportMonthPDF(id) {

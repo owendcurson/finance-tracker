@@ -10,10 +10,11 @@ Your financial data is encrypted in your browser before it is stored. The develo
 - Lose both the passphrase and the recovery key and the data cannot be recovered.
 - Not encrypted: your sign-in email, document IDs, month dates and tax year, timestamps, notification icon/time/read status, and display preferences.
 - This protects stored data. It cannot protect against a modified copy of the app being served to you, so whoever controls hosting is still trusted.
-- Tests: `node tests/crypto.test.mjs` and `node tests/secure-store.test.mjs`.
+- Tests: run each file in `tests/` with `node`.
 
 ## Features
 
+- **Security** — password manager support, optional passkey unlock (WebAuthn PRF), privacy mode, auto-lock, signed-in devices, data download and account deletion
 - **Savings goals** — daily balance charts, add, withdraw or move money at any time, and a review step before next month's pots change
 - **Payslip upload** — read on your device; only financial figures are saved, encrypted. Photos and scans use in-browser OCR and need checking
 - **Accurate UK Tax Calculation** — Income tax (2026/27 bands), employee National Insurance, and personal allowance tapering above £100,000

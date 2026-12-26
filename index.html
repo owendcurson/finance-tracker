@@ -6,7 +6,7 @@
   // Restore deep-link URL from 404.html redirect
   (function(){var p=new URLSearchParams(location.search).get('redirect');if(p){var base=location.hostname==='owendcurson.github.io'?'/finance-tracker':'';history.replaceState(null,'',base+p);}})();
 </script>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://*.googleapis.com https://*.firebaseio.com https://www.gstatic.com https://formspree.io wss://*.firebaseio.com; img-src 'self' data: https:; frame-src https://accounts.google.com https://*.firebaseapp.com; object-src 'none'; worker-src 'self' blob:;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; connect-src 'self' https://api.pwnedpasswords.com https://cdn.jsdelivr.net https://*.googleapis.com https://*.firebaseio.com https://www.gstatic.com https://formspree.io wss://*.firebaseio.com; img-src 'self' data: https:; frame-src https://accounts.google.com https://*.firebaseapp.com; object-src 'none'; worker-src 'self' blob:;">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0d1b2a">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -318,6 +318,7 @@
 
     <span class="user-name" id="user-display-name"></span>
 
+    <button class="header-icon" id="privacy-btn" aria-label="Hide money amounts" aria-pressed="false" onclick="window._togglePrivacy()"><i class="ti ti-eye"></i></button>
     <button class="header-icon" id="inbox-btn" aria-label="Open notifications" onclick="import('./modules/inbox.js').then(m=>m.openInbox())"><i class="ti ti-bell"></i><span class="inbox-badge" id="inbox-badge" style="display:none">0</span></button>
     <button class="header-icon" id="settings-btn" aria-label="Open settings" onclick="window._showSettings()"><i class="ti ti-settings"></i></button>
     <button class="header-btn" id="signout-btn" onclick="window._doSignOut()">Sign Out</button>
@@ -338,6 +339,7 @@
 
   <!-- Dashboard screen -->
   <div id="dashboard-screen" class="screen">
+    <div class="container" style="padding-bottom:0" id="security-banner-wrap"><div id="security-banner"></div></div>
     <div id="dash-skeleton" class="container" style="display:none">
       <div style="margin-bottom:20px"><div class="skeleton skel-sm" style="width:200px;margin-bottom:8px"></div><div class="skeleton skel-sm" style="width:160px"></div></div>
       <div class="skel-overview"><div class="skeleton skel-md"></div><div class="skeleton skel-md"></div><div class="skeleton skel-md"></div><div class="skeleton skel-md"></div></div>
@@ -606,11 +608,8 @@
       <div class="card">
         <h2>Security</h2>
         <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:14px"><i class="ti ti-lock" style="color:var(--green);margin-right:6px"></i>Encryption: on</p>
-        <div style="display:flex;flex-direction:column;gap:10px">
-          <button class="btn btn-outline" onclick="window._changePassphrase()">Change passphrase</button>
-          <button class="btn btn-outline" onclick="window._newRecoveryKey()">Generate a new recovery key</button>
-          <button class="btn btn-outline" onclick="window._lockNow()">Lock now</button>
-        </div>
+        <button class="btn btn-outline" style="width:100%" onclick="window._go('/settings/security')"><i class="ti ti-shield-lock"></i> Passkeys, privacy, devices and data</button>
+        <button class="btn btn-outline" style="width:100%;margin-top:10px" onclick="window._togglePrivacy()"><i class="ti ti-eye-off"></i> Privacy mode on or off</button>
       </div>
 
       <!-- Privacy -->
@@ -708,6 +707,10 @@
 
   <div id="savings-screen" class="screen">
     <div class="container" id="savings-content"></div>
+  </div>
+
+  <div id="security-screen" class="screen">
+    <div class="container" id="security-content"></div>
   </div>
 
   <!-- Tax Year Summary screen -->
@@ -886,10 +889,14 @@
       <h2 style="font-size:1.1rem;font-weight:700;margin:0">Your data &amp; privacy</h2>
     </div>
     <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-database"></i> What we store</h3><ul class="privacy-list"><li>Your email address (used for sign-in only)</li><li>Your gross salary and pay day setting</li><li>Your monthly pot names, amounts, and budget targets</li><li>Your saved monthly history: take-home, outgoings, mileage, and free money figures</li><li>Figures from payslips you upload (the file itself and your personal details are never stored)</li><li>Your pension, student loan and tax code settings, savings goals, budget, cost of living and benefits entries</li><li>Your app preferences: dark mode, dashboard layout, density setting</li></ul></div>
-    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-lock"></i> Encryption</h3><p class="privacy-p" style="color:var(--green);font-weight:500">Your financial data is encrypted in your browser before it is stored. The developer cannot read it.</p><p class="privacy-p">Only your passphrase or recovery key can unlock it. If you lose both, it cannot be recovered. Your email address, name, dates, app preferences and which months you have saved are not encrypted.</p></div>
+    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-lock"></i> What is encrypted</h3><p class="privacy-p" style="color:var(--green);font-weight:500">Your financial data is encrypted in your browser before it is stored. The developer cannot read it.</p><p class="privacy-p">That covers your salary, pots, saved months, savings goals and transactions, payslip figures, budget, tax settings and notification text.</p></div>
+    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-eye"></i> What the developer can see</h3><p class="privacy-p">Your account email and name, and rough usage only: how many records you have, which months they are for, and when they changed. Display settings are not encrypted either. Not your amounts.</p></div>
+    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-key"></i> If you lose your passphrase</h3><p class="privacy-p">Your recovery key lets you set a new one. A passkey still works on the device that has it. If you lose your passphrase, recovery key and every passkey, your data cannot be recovered by anyone. You can only erase it and start again.</p></div>
+    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-download"></i> Export and delete</h3><p class="privacy-p">In Settings, then Security, you can download everything as JSON and Excel, or delete your account and all its data permanently.</p></div>
+    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-alert-circle"></i> Limits</h3><p class="privacy-p">Encryption protects what is stored. It cannot protect against a changed copy of the app being served to you, or someone using your unlocked device. When you set a passphrase, five characters of its fingerprint are checked against a public list of breached passwords; the passphrase never leaves your device.</p></div>
     <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-server"></i> Where it's stored</h3><p class="privacy-p">All your data is stored in Google Firebase Firestore, in the <strong>eur3 multi-region (Europe)</strong>. Nothing is stored on our servers. We don't have any.</p></div>
     <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-ban"></i> What we never store</h3><p class="privacy-p" style="color:var(--green);font-weight:500">We never ask for, store, or have access to your bank login details, card numbers, account numbers, sort codes, or any banking credentials. This app does not connect to your bank.</p></div>
-    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-user-check"></i> Your rights</h3><p class="privacy-p">You can export all your data at any time using the export buttons on each saved month.</p><p class="privacy-p">You can delete your account and all associated data permanently at any time.</p>
+    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-user-check"></i> Your rights</h3><p class="privacy-p">You can download all your data at any time from Settings, then Security.</p><p class="privacy-p">You can delete your account and all associated data permanently at any time.</p>
       <button class="btn btn-danger-solid" onclick="window._deleteAccount()" style="margin-top:8px;width:100%;padding:12px"><i class="ti ti-trash"></i> Delete my account</button>
     </div>
     <div class="privacy-section">

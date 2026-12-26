@@ -1,4 +1,4 @@
-var CACHE_NAME = 'payunite-v101';
+var CACHE_NAME = 'payunite-v102';
 var ASSETS = [
   './index.html',
   './404.html',
@@ -42,6 +42,9 @@ var ASSETS = [
   './modules/payslip.js',
   './modules/payslip-ui.js',
   './modules/savings.js',
+  './modules/security.js',
+  './modules/security-ui.js',
+  './modules/passkeys.js',
   './modules/savings-ui.js',
   './modules/onboarding.js',
   './modules/demo.js',
