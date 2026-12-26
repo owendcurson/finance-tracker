@@ -1,6 +1,6 @@
 // Firestore Security Rules — PayUnite
 //
-// Publish BEFORE deploying the encryption release. Plaintext writes keep working
+// Publish BEFORE deploying the release that goes with it. Plaintext writes keep working
 // for each user until that user has finished migrating; after that only
 // encrypted writes are accepted from them.
 
@@ -11,6 +11,54 @@ service cloud.firestore {
 
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId;
+    }
+
+    // ── Private beta ──
+    function isAdmin() {
+      return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // A membership record decides. Without one, only people who set up before the
+    // beta (they already have keys) and administrators are let in.
+    function hasAccess(userId) {
+      let member = /databases/$(database)/documents/members/$(userId);
+      return exists(member)
+        ? get(member).data.active == true
+        : (exists(/databases/$(database)/documents/users/$(userId)/security/keys) || isAdmin());
+    }
+
+    // Adding or changing data needs access. Reading and deleting your own data
+    // never does, so nobody can be locked out of their own information.
+    function canWrite(userId) {
+      return isOwner(userId) && hasAccess(userId);
+    }
+
+    // Only you can make yourself an administrator, in the Firebase console.
+    match /admins/{userId} {
+      allow get: if isOwner(userId);
+      allow list, write: if false;
+    }
+
+    match /invites/{code} {
+      allow get: if request.auth != null;
+      allow list, create, delete: if isAdmin();
+      // Using a code: once, and only together with your own membership.
+      allow update: if isAdmin() || (request.auth != null
+        && resource.data.usedBy == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedBy', 'usedAt'])
+        && request.resource.data.usedBy == request.auth.uid
+        && getAfter(/databases/$(database)/documents/members/$(request.auth.uid)).data.code == code);
+    }
+
+    match /members/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAdmin() || (isOwner(userId)
+        && request.resource.data.active == true
+        && get(/databases/$(database)/documents/invites/$(request.resource.data.code)).data.usedBy == null
+        && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.code)).data.usedBy == userId);
+      allow update: if isAdmin();
+      // Someone turned off can't delete the record to get back in.
+      allow delete: if isAdmin() || (isOwner(userId) && resource.data.active == true);
     }
 
     // True once security/keys carries migratedAt.
@@ -46,13 +94,14 @@ service cloud.firestore {
     }
 
     match /users/{userId}/security/keys {
-      allow read, write: if isOwner(userId);
+      allow read, delete: if isOwner(userId);
+      allow create, update: if canWrite(userId);
     }
 
     // Holds the time before which other sessions should sign themselves out.
     match /users/{userId}/security/sessions {
       allow read, delete: if isOwner(userId);
-      allow create, update: if isOwner(userId)
+      allow create, update: if canWrite(userId)
         && request.resource.data.keys().hasOnly(['signOutBefore'])
         && request.resource.data.signOutBefore is number;
     }
@@ -60,24 +109,24 @@ service cloud.firestore {
     // The data key wrapped by a passkey. No passkey secret is stored.
     match /users/{userId}/security/passkeys/items/{passkeyId} {
       allow read, delete: if isOwner(userId);
-      allow create, update: if isOwner(userId)
+      allow create, update: if canWrite(userId)
         && request.resource.data.keys().hasOnly(['credentialId', 'salt', 'wrapped', 'label', 'createdAt', 'lastUsedAt']);
     }
 
     match /users/{userId}/devices/{deviceId} {
       allow read, delete: if isOwner(userId);
-      allow create, update: if isOwner(userId) && encryptedOnly([]);
+      allow create, update: if canWrite(userId) && encryptedOnly([]);
     }
 
     match /users/{userId}/months/{monthId} {
       allow read, delete: if isOwner(userId);
-      allow create, update: if isOwner(userId)
+      allow create, update: if canWrite(userId)
         && (encryptedOnly(['monthId', 'taxYear']) || (!migrated(userId) && validPlainMonth()));
     }
 
     match /users/{userId}/settings/{settingId} {
       allow read, delete: if isOwner(userId);
-      allow create, update: if isOwner(userId)
+      allow create, update: if canWrite(userId)
         && (settingId in ['density', 'dashboardLayout', 'dashboard']
             || encryptedOnly([])
             || !migrated(userId));
@@ -85,13 +134,13 @@ service cloud.firestore {
 
     match /users/{userId}/savingsGoals/{goalId} {
       allow read, delete: if isOwner(userId);
-      allow create, update: if isOwner(userId)
+      allow create, update: if canWrite(userId)
         && (encryptedOnly([]) || !migrated(userId));
     }
 
     match /users/{userId}/inbox/{itemId} {
       allow read, delete: if isOwner(userId);
-      allow create, update: if isOwner(userId)
+      allow create, update: if canWrite(userId)
         && (encryptedOnly(['id', 'icon', 'time', 'read', 'action']) || !migrated(userId));
     }
 

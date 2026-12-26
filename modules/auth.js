@@ -9,6 +9,7 @@ import { initBH } from './payday.js';
 import { applySettings } from './settings.js';
 import { unlock, loadData, wipe, deleteAccountFlow, finishProfile, showDeleted } from './vault.js';
 import * as security from './security-ui.js';
+import { requireInvite, showAdminEntry, rememberLinkCode } from './invites-ui.js';
 import * as store from './secure-store.js';
 import { navigate, resolvePendingRoute } from './router.js';
 
@@ -102,6 +103,7 @@ async function openUserData(uid) {
   // Another device may have asked this one to sign out.
   store.open(uid);
   if (await security.sessionIsRevoked(uid)) { await confirmSignOut(); return new Promise(() => {}); }
+  await requireInvite(uid);
   await unlock(uid);
   showSkeletonShell();
   const data = await loadData();
@@ -122,6 +124,7 @@ async function openUserData(uid) {
 
 // ── Auth state listener ───────────────────────────────────────────────────────
 export function initAuth() {
+  rememberLinkCode();
   let signedInUid = null;
   onAuthStateChanged(auth, async user => {
     if (user) {
@@ -143,6 +146,7 @@ export function initAuth() {
       showApp();
       startSessionWatcher();
       security.start();
+      showAdminEntry(user.uid);
       import('./notifications.js').then(m => { m.checkPaydayNotifications(); m.maybeShowNotifBanner(); });
       import('./payday_modal.js').then(m => m.maybeShowPayday?.());
     } else {

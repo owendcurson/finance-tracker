@@ -1690,7 +1690,7 @@ input[type="password"]:focus, select:focus, textarea:focus {
   color: #e2e8f0 !important;
   font-family: 'Inter', sans-serif;
 }
-body:not([data-theme="dark"]) .toast {
+:root[data-theme="light"] .toast {
   background: rgba(255,255,255,0.97) !important;
   border-color: rgba(99,102,241,0.12) !important;
   color: var(--text) !important;
@@ -3110,3 +3110,12 @@ body:has(#planner-screen[style*="block"]) #help-fab { display: none; }
 #ny-banner { position: fixed; top: 38%; left: 0; right: 0; z-index: 6500; text-align: center; font-size: clamp(1.6rem, 8vw, 3rem); font-weight: 800; color: #f6e6b4; text-shadow: 0 2px 24px rgba(0,0,0,0.8); pointer-events: none; transition: opacity 1.8s; }
 #ny-banner.out { opacity: 0; }
 .ny-sparkles { position: absolute; top: 0; left: 0; width: 100%; height: 100vh; pointer-events: none; }
+
+/* ── Beta ───────────────────────────────────────────────────────────────── */
+#header-logo, #splash-logo-icon { position: relative; }
+#header-logo::before, #splash-logo-icon::before { content: "BETA"; position: absolute; z-index: 1; pointer-events: none; font-size: 0.5rem; font-weight: 800; letter-spacing: 0.08em; line-height: 1.4; padding: 1px 5px; border-radius: 100px; background: #818cf8; color: #0a0e1a; }
+#header-logo::before { top: -7px; right: -20px; }
+#splash-logo-icon::before { top: -4px; left: calc(50% + 24px); }
+.beta-line { text-align: center; font-size: 0.8rem; font-weight: 600; color: #c7cbff; margin-top: 14px; }
+#invites-content code { font-size: 0.85rem; user-select: all; }
+.invite-wide, #invite-new .input-field { width: 100%; }

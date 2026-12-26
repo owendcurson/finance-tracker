@@ -139,6 +139,7 @@
         <button class="hero-btn-primary" onclick="window._openAuth('signup')">Get started free</button>
         <button class="hero-btn-secondary" onclick="window._openAuth('signin')">Sign in</button>
       </div>
+      <p class="beta-line">Invite-only beta</p>
       <p class="hero-microcopy">Free forever · No bank connection needed · Built for UK workers</p>
       <p class="hero-demo-link">or <button id="demo-scroll-btn">try a live demo first</button></p>
 
@@ -641,6 +642,12 @@
         <button class="btn btn-outline" style="width:100%" onclick="window._go('/settings/appearance')"><i class="ti ti-palette"></i> Theme and animated effects</button>
       </div>
 
+      <!-- Beta invites: shown to the administrator only -->
+      <div class="card" id="invites-card" style="display:none">
+        <h2>Beta invites</h2>
+        <button class="btn btn-outline" style="width:100%" onclick="window._go('/settings/invites')"><i class="ti ti-ticket"></i> Manage who can join</button>
+      </div>
+
       <!-- Security -->
       <div class="card">
         <h2>Security</h2>
@@ -762,6 +769,10 @@
 
   <div id="appearance-screen" class="screen">
     <div class="container" id="appearance-content"></div>
+  </div>
+
+  <div id="invites-screen" class="screen">
+    <div class="container" id="invites-content"></div>
   </div>
 
   <!-- Tax Year Summary screen -->

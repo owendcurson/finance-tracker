@@ -155,6 +155,61 @@ export async function getSignOutBefore() {
 }
 export const setSignOutBefore = time => setDoc(_sessionsRef(), { signOutBefore: time });
 
+// ── Beta invites ─────────────────────────────────────────────────────────────
+// Enforced by firestore.rules. A code is the document ID, so it can be looked up
+// only by someone who already has it.
+const _inviteRef = code => doc(db, 'invites', code);
+const _memberRef = uid => doc(db, 'members', uid);
+
+/** What decides whether an account may use the app. Throws if it can't be read. */
+export async function accessFacts(uid) {
+  const [member, keys, admin] = await Promise.all([
+    getDocFromServer(_memberRef(uid)), getDocFromServer(doc(db, 'users', uid, 'security', 'keys')), isAdmin(uid),
+  ]);
+  return { member: member.exists() ? member.data() : null, hasData: keys.exists(), admin };
+}
+
+/** True only for accounts listed in `admins`, which is edited in the Firebase console. */
+export async function isAdmin(uid) {
+  try { return (await getDocFromServer(doc(db, 'admins', uid))).exists(); }
+  catch (e) { return false; }
+}
+
+/** Uses a code once: the membership and the used mark are written together. */
+export async function redeemInvite(uid, code) {
+  await runTransaction(db, async tx => {
+    const invite = await tx.get(_inviteRef(code));
+    if (!invite.exists() || invite.data().usedBy) throw new Error('invite-invalid');
+    tx.set(_memberRef(uid), { code, active: true, joinedAt: _now() });
+    tx.set(_inviteRef(code), { ...invite.data(), usedBy: uid, usedAt: _now() });
+  });
+}
+
+export async function createInvite(code, label) {
+  await runTransaction(db, async tx => {
+    if ((await tx.get(_inviteRef(code))).exists()) throw new Error('invite-exists');
+    tx.set(_inviteRef(code), { label, createdAt: _now(), usedBy: null, usedAt: null });
+  });
+}
+
+export async function listInvites() {
+  const snap = await getDocsFromServer(collection(db, 'invites'));
+  const list = [];
+  snap.forEach(d => list.push({ ...d.data(), code: d.id }));
+  for (const item of list.filter(i => i.usedBy)) {
+    const member = await getDocFromServer(_memberRef(item.usedBy));
+    item.active = member.exists() ? member.data().active : false;
+  }
+  return list.sort((a, b) => String(b.createdAt).localeCompare(a.createdAt));
+}
+
+export const deleteInvite = code => deleteDoc(_inviteRef(code));
+
+export async function setMemberActive(uid, active) {
+  const snap = await getDocFromServer(_memberRef(uid));
+  await setDoc(_memberRef(uid), { ...(snap.exists() ? snap.data() : {}), active });
+}
+
 // ── Reading ──────────────────────────────────────────────────────────────────
 async function _fetchRaw() {
   try {
@@ -492,6 +547,11 @@ export async function eraseData({ everything = false, onProgress = () => {} } = 
   try { if ((await getDocFromServer(_sessionsRef())).exists()) refs.push(_sessionsRef()); }
   catch (e) { if (e?.code !== 'permission-denied') throw e; }
   refs.push(_keysRef());
+  // Deleting the account also gives up the place in the beta.
+  if (everything) {
+    try { const m = await getDocFromServer(_memberRef(_uid)); if (m.exists() && m.data().active) refs.push(_memberRef(_uid)); }
+    catch (e) { if (e?.code !== 'permission-denied') throw e; }
+  }
   for (let i = 0; i < refs.length; i += BATCH_LIMIT) {
     const batch = writeBatch(db);
     refs.slice(i, i + BATCH_LIMIT).forEach(r => batch.delete(r));
