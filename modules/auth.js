@@ -131,6 +131,7 @@ export function initAuth() {
       if (emailEl) emailEl.textContent = user.email || '';
       window._setMobileAvatarUser?.(user.displayName || user.email || 'User', user.email || '');
       await openUserData(user.uid);
+      document.body.classList.add('logged-in');
       const shownName = finishProfile();
       if (nameEl) nameEl.textContent = shownName;
       window._setMobileAvatarUser?.(shownName, user.email || '');
@@ -142,9 +143,10 @@ export function initAuth() {
       state.currentUser = null;
       state.fsSynced = false;
       state.unlocked = false;
+      document.body.classList.remove('logged-in');
       stopSessionWatcher();
       // Reload after sign-out so no decrypted data stays in memory or the page.
-      if (signedInUid) { await wipe(signedInUid); location.replace('/'); return; }
+      if (signedInUid) { await wipe(signedInUid); location.replace(document.baseURI); return; }
       showAuthScreen();
       navigate('/', { replace: true });
       if (sessionStorage.getItem('pu_session_expired')) {
