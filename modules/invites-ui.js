@@ -154,7 +154,7 @@ export async function showInvites() {
   root.innerHTML = `<h1 class="screen-title">Beta invites</h1>
     <div class="card"><h2>New invite</h2><form id="invite-new">
       <div class="field"><label for="invite-for">Who is it for?</label><input id="invite-for" class="input-field" maxlength="30" placeholder="First name is enough"></div>
-      <div class="field"><label for="invite-email">Email it to them (optional)</label><input id="invite-email" class="input-field" type="email" maxlength="120" autocomplete="off" placeholder="name@example.com"></div>
+      <div class="field"><label for="invite-email">Email it to them (optional)</label><input id="invite-email" class="input-field" inputmode="email" autocapitalize="off" maxlength="120" autocomplete="off" placeholder="name@example.com"></div>
       <div class="field"><label for="invite-own">Your own code (optional)</label><input id="invite-own" class="input-field" maxlength="32" autocapitalize="characters" placeholder="Leave empty for a random one"></div>
       <p class="sv-error" id="invite-error" role="alert"></p><button class="btn btn-primary ps-wide">Create invite</button></form>
       <p class="ps-small">Each code works once. Random codes are safer than ones you make up.</p></div>
