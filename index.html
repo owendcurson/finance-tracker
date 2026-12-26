@@ -9,6 +9,26 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; connect-src 'self' https://api.pwnedpasswords.com https://cdn.jsdelivr.net https://*.googleapis.com https://*.firebaseio.com https://www.gstatic.com https://formspree.io wss://*.firebaseio.com; img-src 'self' data: https:; frame-src https://accounts.google.com https://*.firebaseapp.com; object-src 'none'; worker-src 'self' blob:;">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0d1b2a">
+<script id="season-boot">
+  // Paints the seasonal colours before anything loads, so there's no flash.
+  // Dates must match modules/themes.js.
+  (function () {
+    var seasons = [{ id: 'nye', from: '2026-12-26', to: '2027-01-02', color: '#060918' }];
+    var pref = null;
+    try { pref = localStorage.getItem('pu_theme'); } catch (e) {}
+    var d = new Date(), today = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    for (var i = 0; i < seasons.length; i++) {
+      var s = seasons[i];
+      if (pref === s.id || (pref !== 'standard' && today >= s.from && today <= s.to)) {
+        document.documentElement.setAttribute('data-theme-season', s.id);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', s.color);
+        break;
+      }
+    }
+  })();
+</script>
+<style>html[data-theme-season="nye"], html[data-theme-season="nye"] body { background-color: #060918; }</style>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script>
@@ -349,6 +369,7 @@
   <!-- Dashboard screen -->
   <div id="dashboard-screen" class="screen">
     <div id="security-banner-wrap"><div id="security-banner"></div></div>
+    <div id="season-slot"></div>
     <div id="upcoming-costs"></div>
     <div id="dash-skeleton" class="container" style="display:none">
       <div style="margin-bottom:20px"><div class="skeleton skel-sm" style="width:200px;margin-bottom:8px"></div><div class="skeleton skel-sm" style="width:160px"></div></div>
@@ -614,6 +635,12 @@
         <button class="btn btn-outline" style="width:100%" onclick="window._uploadPayslip()"><i class="ti ti-file-upload"></i> Upload payslip</button>
       </div>
 
+      <!-- Appearance -->
+      <div class="card">
+        <h2>Appearance</h2>
+        <button class="btn btn-outline" style="width:100%" onclick="window._go('/settings/appearance')"><i class="ti ti-palette"></i> Theme and animated effects</button>
+      </div>
+
       <!-- Security -->
       <div class="card">
         <h2>Security</h2>
@@ -731,6 +758,10 @@
 
   <div id="planner-screen" class="screen">
     <div class="container" id="planner-content"></div>
+  </div>
+
+  <div id="appearance-screen" class="screen">
+    <div class="container" id="appearance-content"></div>
   </div>
 
   <!-- Tax Year Summary screen -->

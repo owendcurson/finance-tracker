@@ -3,6 +3,24 @@ import { $, fmt, esc, emptyState } from './utils.js';
 import { MS } from './constants.js';
 import { GROUP_COLORS, ACCOUNT_GROUPS, groupForPot } from './constants.js';
 import { chartTextColor, chartGridColor, chartZeroColor } from './theme.js';
+import { currentTheme } from './themes.js';
+
+// Blues and category colours become the season's palette. Green, red, amber and
+// orange mean something, so they are left alone.
+const PLAIN_BLUES = ['#1a73e8', '#4f46e5', '#6366f1', '#818cf8', '#4d8cf5'];
+const seasonPlugin = {
+  id: 'season',
+  beforeUpdate(chart) {
+    const palette = currentTheme().chart;
+    if (!palette || chart.canvas.id.startsWith('sv-')) return; // goal colours are the user's own
+    const category = ['chart-spending', 'chart-stacked'].includes(chart.canvas.id);
+    chart.data.datasets.forEach((d, i) => {
+      if (category && Array.isArray(d.backgroundColor)) d.backgroundColor = d.backgroundColor.map((c, n) => palette[n % palette.length]);
+      else if (category) { d.borderColor = palette[i % palette.length]; if (d.backgroundColor) d.backgroundColor = palette[i % palette.length]; }
+      else if (PLAIN_BLUES.includes(d.borderColor)) { d.borderColor = palette[0]; d.backgroundColor = 'rgba(232,200,122,0.12)'; }
+    });
+  },
+};
 
 const CHART_CDN = 'https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js';
 let _chartJsLoad = null;
@@ -12,7 +30,7 @@ export function loadChartJS() {
   _chartJsLoad = new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = CHART_CDN;
-    s.onload = resolve;
+    s.onload = () => { window.Chart.register(seasonPlugin); resolve(); };
     s.onerror = () => {
       console.error('Charts: failed to load Chart.js from CDN:', CHART_CDN);
       reject(new Error('Chart.js CDN load failed'));

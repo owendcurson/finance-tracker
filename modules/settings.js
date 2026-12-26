@@ -34,7 +34,7 @@ export function applyDensity(val) {
 export async function setDensity(val) {
   applyDensity(val);
   localStorage.setItem('dash_density', val);
-  if (state.currentUser) store.savePlainSetting('density', { density: val }).catch(() => {});
+  if (state.currentUser) import('./themes-ui.js').then(m => store.savePlainSetting('density', { ...m.uiPrefs(), density: val })).catch(() => {});
 }
 
 export function initDensity() {
@@ -107,6 +107,7 @@ export function applySettings(all) {
   }
   initBH();
   if (all.density) {
+    import('./themes-ui.js').then(m => m.syncFromAccount(all.density));
     const d = all.density.density || 'default';
     localStorage.setItem('dash_density', d);
     applyDensity(d);

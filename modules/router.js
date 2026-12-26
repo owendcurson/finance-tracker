@@ -31,6 +31,7 @@ const TITLES = {
   '/settings':                'Settings - PayUnite',
   '/settings/privacy':        'Privacy - PayUnite',
   '/settings/security':       'Security - PayUnite',
+  '/settings/appearance':     'Appearance - PayUnite',
   '/savings':                 'Savings Goals - PayUnite',
   '/savings/plan':            'Savings Planner - PayUnite',
   '/insights':                'Insights - PayUnite',
@@ -48,7 +49,7 @@ const TITLES = {
 const PROTECTED = new Set([
   '/dashboard', '/new-month', '/new-month/adjustments', '/new-month/pots',
   '/edit-month', '/edit-month/adjustments', '/edit-month/pots',
-  '/history', '/tools', '/payslips/upload', '/payslips/review', '/settings', '/settings/privacy', '/settings/security', '/savings',
+  '/history', '/tools', '/payslips/upload', '/payslips/review', '/settings', '/settings/privacy', '/settings/security', '/settings/appearance', '/savings',
   '/insights', '/achievements', '/salary-calculator',
   '/tax-year', '/budget', '/cost-of-living', '/benefits',
 ]);
@@ -112,7 +113,7 @@ async function _render(path, { silent = false } = {}) {
   }
 
   // Screens that other modules don't know to close.
-  ['history-screen', 'tools-screen', 'salary-screen', 'payslip-screen', 'savings-screen', 'security-screen', 'planner-screen'].forEach(id => {
+  ['history-screen', 'tools-screen', 'salary-screen', 'payslip-screen', 'savings-screen', 'security-screen', 'planner-screen', 'appearance-screen'].forEach(id => {
     const el = document.getElementById(id); if (el) el.style.display = 'none';
   });
 
@@ -128,6 +129,8 @@ async function _render(path, { silent = false } = {}) {
     case '/dashboard':
       await (await import('./dashboard.js')).showDashboard();
       (await import('./planner-ui.js')).renderUpcoming();
+      (await import('./themes-ui.js')).renderSeason();
+      (await import('./themes-ui.js')).firstVisitNotice();
       break;
     case '/savings/plan':
       _showScreen('planner-screen', true);
@@ -205,6 +208,10 @@ async function _render(path, { silent = false } = {}) {
     }
     case '/settings':
       window._renderSettings?.();
+      break;
+    case '/settings/appearance':
+      _showScreen('appearance-screen', true);
+      (await import('./themes-ui.js')).showAppearance();
       break;
     case '/settings/security':
       _showScreen('security-screen', true);

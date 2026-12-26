@@ -1,6 +1,7 @@
 // PayUnite v2.4.3 — ES module entry point
 import { APP_VERSION } from './modules/constants.js';
 import { initPrivacy, togglePrivacy } from './modules/security-ui.js';
+import { initSeason } from './modules/themes-ui.js';
 import { state } from './modules/state.js';
 import { initBH } from './modules/payday.js';
 import { initTheme } from './modules/theme.js';
@@ -185,6 +186,7 @@ function init() {
   initSplash();
   _initLogos();
   initPrivacy();
+  initSeason();
   initAuth();           // sets up onAuthStateChanged → triggers showDashboard or showAuth
   initContactForm();
   initSplashDemo();

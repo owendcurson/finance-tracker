@@ -1,0 +1,81 @@
+/* New Year's Eve. Loaded only while the theme is showing.
+   Green, red and orange keep their meanings and are not changed here. */
+html[data-theme-season="nye"] {
+  --bg: #060918; --card: #0f1430; --primary: #e8c87a; --primary-light: rgba(232,200,122,0.16);
+  --border: #2c3158; --navy: #060918;
+  --ny-gold: #e8c87a; --ny-gold-hi: #f6e6b4; --ny-silver: #c9d3ea; --ny-indigo: #8f8cf0;
+  --ny-gold-grad: linear-gradient(120deg, #f6e6b4 0%, #e8c87a 45%, #c9a24f 100%);
+}
+html[data-theme-season="nye"] body {
+  background:
+    radial-gradient(70% 45% at 15% 0%, rgba(143,140,240,0.16), transparent 70%),
+    radial-gradient(60% 40% at 90% 12%, rgba(232,200,122,0.10), transparent 70%),
+    #060918 !important;
+}
+/* A few stars behind everything. Twinkling is slow and stepped (under 30fps). */
+html[data-theme-season="nye"] body::after {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0.55;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 18%, #fff, transparent), radial-gradient(1px 1px at 28% 72%, #c9d3ea, transparent),
+    radial-gradient(1.5px 1.5px at 47% 9%, #f6e6b4, transparent), radial-gradient(1px 1px at 63% 44%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 78% 81%, #c9d3ea, transparent), radial-gradient(1px 1px at 86% 27%, #f6e6b4, transparent),
+    radial-gradient(1px 1px at 7% 58%, #fff, transparent), radial-gradient(1.5px 1.5px at 55% 90%, #fff, transparent);
+  animation: ny-twinkle 7s steps(70, end) infinite alternate;
+}
+@keyframes ny-twinkle { from { opacity: 0.3; } to { opacity: 0.7; } }
+html[data-theme-season="nye"].fx-off body::after { animation: none; }
+html[data-theme-season="nye"].fx-paused body::after { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { html[data-theme-season="nye"] body::after { animation: none; } }
+
+/* Headings: gold gradient text, with solid gold where that isn't supported. */
+html[data-theme-season="nye"] :is(.screen-title, .dash-greeting, .auth-card-title, .card-header-row h2, .card > h2) {
+  color: var(--ny-gold-hi);
+}
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  html[data-theme-season="nye"] :is(.screen-title, .dash-greeting, .auth-card-title) {
+    background: var(--ny-gold-grad); -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+}
+
+/* Primary buttons: gold with dark text (about 10:1 contrast). */
+html[data-theme-season="nye"] :is(.btn-primary, .auth-submit, .sv-ranges .btn-primary) {
+  background: var(--ny-gold-grad) !important; color: #191204 !important; border-color: transparent !important;
+  box-shadow: 0 4px 18px rgba(232,200,122,0.28) !important;
+}
+html[data-theme-season="nye"] :is(.btn-outline):hover { border-color: var(--ny-gold) !important; }
+
+/* Glass cards with a faint gold edge. */
+html[data-theme-season="nye"] :is(.card, .chart-card, .chart-card-full, .overview-card, .paydate-card, .auth-card, .sheet, .modal, .confirm-modal, .goal-card, .sv-tile) {
+  border-color: rgba(232,200,122,0.22) !important;
+  box-shadow: 0 0 0 1px rgba(232,200,122,0.05), 0 8px 32px rgba(3,5,20,0.45), 0 0 22px rgba(232,200,122,0.07);
+}
+
+/* Header, menu and bottom bar. */
+html[data-theme-season="nye"] .app-header { background: rgba(6,9,24,0.9) !important; border-bottom-color: rgba(232,200,122,0.2) !important; }
+html[data-theme-season="nye"] .htn-link.active { background: rgba(232,200,122,0.16); color: var(--ny-gold-hi); }
+html[data-theme-season="nye"] #bottom-nav { background: rgba(9,12,30,0.96); border-top-color: rgba(232,200,122,0.24); }
+html[data-theme-season="nye"] .bnav-btn.active .bnav-icon { background: rgba(232,200,122,0.2); }
+html[data-theme-season="nye"] .bnav-btn.active { color: var(--ny-gold-hi) !important; }
+html[data-theme-season="nye"] .bnav-center-btn .bnav-icon { background: var(--ny-gold-grad); color: #191204; }
+html[data-theme-season="nye"] :is(#help-fab, #back-to-top) { background: var(--ny-gold-grad); color: #191204; }
+
+/* The logo is unchanged; it just gets a soft gold glow. */
+html[data-theme-season="nye"] :is(#header-logo, .auth-logo-mark, .vault-brand) svg { filter: drop-shadow(0 0 7px rgba(232,200,122,0.45)); }
+
+/* Splash and sign-in. */
+html[data-theme-season="nye"] :is(.splash, .loading-screen) { background-color: #060918 !important; }
+html[data-theme-season="nye"] :is(.auth-overlay, #vault-overlay) { background: rgba(6,9,24,0.94); }
+html[data-theme-season="nye"] :is(.auth-tab.active, .pl-you) { background: var(--ny-gold-grad) !important; color: #191204 !important; }
+html[data-theme-season="nye"] :is(.vault-link, .pl-more, .pl-inst summary, #tools-tips summary, .tip > i) { color: var(--ny-gold); }
+html[data-theme-season="nye"] .tools-card-icon { color: var(--ny-gold); background: rgba(232,200,122,0.12); }
+html[data-theme-season="nye"] .pl-app { background: rgba(201,211,234,0.12); }
+
+/* Splash headline and main button. */
+html[data-theme-season="nye"] .hero-line2, html[data-theme-season="nye"] .hero-line2 .hero-word {
+  background: var(--ny-gold-grad) !important; -webkit-background-clip: text !important; background-clip: text !important; color: transparent !important; -webkit-text-fill-color: transparent;
+}
+html[data-theme-season="nye"] .hero-btn-primary { background: var(--ny-gold-grad) !important; color: #191204 !important; box-shadow: 0 6px 24px rgba(232,200,122,0.3) !important; }
+
+/* Small print on the splash, brought up to readable contrast. */
+html[data-theme-season="nye"] :is(.hero-microcopy, .hero-demo-link, .hero-sub) { color: #b4bdd6 !important; }
+html[data-theme-season="nye"] .hero-demo-link :is(a, button) { color: var(--ny-gold-hi) !important; }

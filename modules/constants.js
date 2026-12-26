@@ -1,6 +1,6 @@
 // Application-wide constants — no imports, no side effects
 
-export const APP_VERSION = '3.0.0';
+export const APP_VERSION = '3.0.1';
 
 // Contact
 export const CONTACT_ENDPOINT = 'https://formspree.io/f/maqgplzl';
