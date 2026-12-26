@@ -68,9 +68,11 @@ service cloud.firestore {
       allow create: if canWrite(request.resource.data.uid)
         && request.resource.data.keys().hasOnly(['uid', 'name', 'email', 'kind', 'message', 'page', 'version', 'status', 'createdAt'])
         && request.resource.data.status == 'open'
+        // Replies go to this address, so it must be the sender's own.
+        && request.resource.data.email == request.auth.token.get('email', '')
         && request.resource.data.message.size() <= 2000;
       allow update: if isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'assignee', 'note', 'updatedAt']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'assignee', 'note', 'history', 'updatedAt']);
       // People can remove their own (when deleting their account) without reading them.
       allow delete: if (request.auth != null && (resource == null || resource.data.uid == request.auth.uid)) || isAdmin();
     }

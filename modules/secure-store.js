@@ -234,10 +234,13 @@ export async function listTickets() {
   return list.sort((a, b) => String(b.createdAt).localeCompare(a.createdAt));
 }
 
-export async function updateTicket(id, changes) {
+/** Saves changes and adds `entries` to the ticket's history. Returns the new history. */
+export async function updateTicket(id, changes, entries = []) {
   const ref = doc(db, 'tickets', id);
-  const snap = await getDocFromServer(ref);
-  await setDoc(ref, { ...snap.data(), ...changes, updatedAt: _now() });
+  const data = (await getDocFromServer(ref)).data();
+  const history = [...(data.history || []), ...entries.map(e => ({ ...e, at: _now() }))];
+  await setDoc(ref, { ...data, ...changes, ...(entries.length && { history }), updatedAt: _now() });
+  return history;
 }
 
 export const deleteTicket = id => deleteDoc(doc(db, 'tickets', id));

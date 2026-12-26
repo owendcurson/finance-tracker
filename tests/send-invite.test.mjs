@@ -7,7 +7,7 @@ globalThis.TextDecoder ??= (await import('node:util')).TextDecoder;
 globalThis.crypto ??= (await import('node:crypto')).webcrypto;
 globalThis.atob ??= s => Buffer.from(s, 'base64').toString('binary');
 const source = readFileSync(new URL('../worker/index.js', import.meta.url));
-const { sendInvite, inviteEmail, isNewYear, sendFeedback, feedbackEmail } = await import('data:text/javascript;base64,' + source.toString('base64'));
+const { sendInvite, inviteEmail, isNewYear, sendFeedback, feedbackEmail, sendReply } = await import('data:text/javascript;base64,' + source.toString('base64'));
 if (!globalThis.Response) {
   globalThis.Response = class { constructor(body, init) { this.body = body; this.status = init.status; } };
 }
@@ -101,4 +101,25 @@ test('the feedback email escapes what was typed and shows the address', () => {
   assert.ok(!mail.htmlContent.includes('<img src=x>'));
   assert.match(mail.htmlContent, /jo@example\.test/);
   assert.match(mail.textContent, /From: Jo \(jo@example\.test\)/);
+});
+
+test('only an administrator can reply, and only to the ticket address', async () => {
+  const run = async (body, admin = true) => {
+    const mail = [];
+    globalThis.fetch = async (url, o) => {
+      if (url.includes('/admins/')) return { ok: admin };
+      if (url.includes('/tickets/')) return { ok: true, json: async () => ({ fields: { email: { stringValue: 'jo@example.test' }, name: { stringValue: 'Jo Bloggs' } } }) };
+      mail.push(JSON.parse(o.body)); return { ok: true };
+    };
+    const res = await sendReply(request(body), { BREVO_API_KEY: 'k' });
+    return { status: res.status, mail };
+  };
+  const ok = await run({ id: 'PU-ABCDE', message: 'Try <b>this</b>', email: 'victim@example.test' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.mail[0].to[0].email, 'jo@example.test');
+  assert.equal(ok.mail[0].sender.email, 'help@payunite.co.uk');
+  assert.match(ok.mail[0].textContent, /^Hi Jo,/);
+  assert.ok(!ok.mail[0].htmlContent.includes('<b>this'));
+  assert.equal((await run({ id: 'PU-ABCDE', message: 'x' }, false)).status, 403);
+  assert.equal((await run({ id: '../admins/a', message: 'x' })).status, 400);
 });
