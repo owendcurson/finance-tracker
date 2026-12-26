@@ -3,9 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
+globalThis.TextDecoder ??= (await import('node:util')).TextDecoder;
 globalThis.atob ??= s => Buffer.from(s, 'base64').toString('binary');
 const source = readFileSync(new URL('../worker/index.js', import.meta.url));
-const { sendInvite, inviteEmail, isNewYear } = await import('data:text/javascript;base64,' + source.toString('base64'));
+const { sendInvite, inviteEmail, isNewYear, sendFeedback } = await import('data:text/javascript;base64,' + source.toString('base64'));
 if (!globalThis.Response) {
   globalThis.Response = class { constructor(body, init) { this.body = body; this.status = init.status; } };
 }
@@ -61,4 +62,25 @@ test('the New Year banner runs to 2 January, then stops', () => {
   assert.equal(isNewYear(new Date('2027-01-03T00:00:00Z')), false);
   assert.match(inviteEmail('Jo', 'PAY-ABCD-EFGH', new Date('2026-12-31T12:00:00Z')).htmlContent, /email-banner-nye\.png/);
   assert.match(inviteEmail('Jo', 'PAY-ABCD-EFGH', new Date('2027-02-01T12:00:00Z')).htmlContent, /email-banner\.png/);
+});
+
+test('feedback goes to help@ with a confirmation to the sender only', async () => {
+  const who = c => 'x.' + Buffer.from(JSON.stringify(c)).toString('base64') + '.y';
+  const send = async (claims, body, ownRecord = true) => {
+    const mail = [];
+    globalThis.fetch = async (url, o) => { if (url.includes('/security/keys')) return { ok: ownRecord }; mail.push(JSON.parse(o.body)); return { ok: true }; };
+    const res = await sendFeedback(request(body, who(claims)), { BREVO_API_KEY: 'k' });
+    return { status: res.status, mail };
+  };
+  const me = { sub: 'a1', email: 'jo@example.test', email_verified: true, name: 'Jo Bloggs' };
+  const body = { kind: 'Idea', message: 'A dark gold theme all year', page: '/dashboard', version: '3.1.0', email: 'victim@example.test' };
+  const ok = await send(me, body);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.mail.map(m => m.to[0].email), ['help@payunite.co.uk', 'jo@example.test']);
+  assert.equal(ok.mail[0].replyTo.email, 'jo@example.test');
+  assert.equal((await send({ ...me, sub: 'b2', email_verified: false }, body)).mail.length, 1);
+  assert.equal((await send({ ...me, sub: 'c3' }, body, false)).mail.length, 0);
+  assert.equal((await send({ ...me, sub: 'd4' }, { message: 'short' })).status, 400);
+  for (let i = 0; i < 3; i++) await send({ ...me, sub: 'e5' }, body);
+  assert.equal((await send({ ...me, sub: 'e5' }, body)).status, 429);
 });
