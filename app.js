@@ -1,5 +1,6 @@
 // PayUnite v2.4.3 — ES module entry point
 import { APP_VERSION } from './modules/constants.js';
+import { initPrivacy, togglePrivacy } from './modules/security-ui.js';
 import { state } from './modules/state.js';
 import { initBH } from './modules/payday.js';
 import { initTheme } from './modules/theme.js';
@@ -183,6 +184,7 @@ function init() {
   initOfflineListeners();
   initSplash();
   _initLogos();
+  initPrivacy();
   initAuth();           // sets up onAuthStateChanged → triggers showDashboard or showAuth
   initContactForm();
   initSplashDemo();
@@ -232,6 +234,7 @@ function showSettingsScreen() {
 }
 
 window._go            = path => { navigate(path); window.scrollTo(0, 0); };
+window._togglePrivacy = togglePrivacy;
 window._uploadPayslip = id => import('./modules/payslip-ui.js').then(m => m.startUpload(id));
 window._addExtra = id => import('./modules/payslip-ui.js').then(m => m.addExtraForm(id));
 window._removeExtra = (id, extra) => import('./modules/payslip-ui.js').then(m => m.removeExtra(id, extra));

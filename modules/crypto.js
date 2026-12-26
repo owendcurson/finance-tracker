@@ -68,6 +68,20 @@ export function generateDek() {
 }
 
 /**
+ * Turns a passkey's PRF output into a wrapping key with HKDF-SHA256. The
+ * caller zeroes the output afterwards.
+ * @param {Uint8Array} prf
+ * @returns {Promise<CryptoKey>} Non-extractable AES-GCM key for wrapping only
+ */
+export async function keyFromPrf(prf) {
+  const material = await subtle().importKey('raw', prf, 'HKDF', false, ['deriveKey']);
+  return subtle().deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: utf8('payunite-dek-wrap-v1') },
+    material, { name: 'AES-GCM', length: 256 }, false, ['wrapKey', 'unwrapKey']
+  );
+}
+
+/**
  * Wraps the data key with a key-encryption key.
  * @param {CryptoKey} dek - Extractable data key
  * @param {CryptoKey} kek

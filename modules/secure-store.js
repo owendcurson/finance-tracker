@@ -109,6 +109,52 @@ export async function saveKeys(data) {
   localStorage.setItem(_keysCacheKey(_uid), JSON.stringify(data));
 }
 
+// ── Passkeys, devices and sessions ───────────────────────────────────────────
+// Passkey records hold only a credential ID, a salt and the wrapped data key.
+const _passkeys = () => collection(db, 'users', _uid, 'security', 'passkeys', 'items');
+const _passkeyRef = id => doc(db, 'users', _uid, 'security', 'passkeys', 'items', id);
+const _passkeyCacheKey = uid => `pu_passkeys_${uid}`;
+const _sessionsRef = () => doc(db, 'users', _uid, 'security', 'sessions');
+
+export async function listPasskeys() {
+  try {
+    const snap = await getDocsFromServer(_passkeys());
+    const list = [];
+    snap.forEach(d => list.push({ ...d.data(), id: d.id }));
+    localStorage.setItem(_passkeyCacheKey(_uid), JSON.stringify(list));
+    return list;
+  } catch (e) {
+    // Offline, or the rules for passkeys are not published yet.
+    try { return JSON.parse(localStorage.getItem(_passkeyCacheKey(_uid))) || []; } catch (x) { return []; }
+  }
+}
+export const savePasskey = (id, data) => setDoc(_passkeyRef(id), data);
+export const deletePasskey = async id => { await deleteDoc(_passkeyRef(id)); localStorage.removeItem(_passkeyCacheKey(_uid)); };
+
+/** Device records are encrypted like other data. */
+export async function saveDevice(id, data) {
+  const { stored } = await _seal('devices', id, data);
+  await setDoc(_ref('devices', id), stored);
+}
+export async function listDevices() {
+  const snap = await getDocsFromServer(collection(db, 'users', _uid, 'devices'));
+  const rows = [];
+  snap.forEach(d => rows.push([d.id, d.data()]));
+  const out = [];
+  for (const [id, d] of rows) {
+    try { out.push({ ...await decryptJson(d.enc, _aad('devices', id)), id }); } catch (e) { /* from before a reset */ }
+  }
+  return out;
+}
+export const deleteDevice = id => deleteDoc(_ref('devices', id));
+
+/** @returns {Promise<number>} Sessions started before this time should sign out */
+export async function getSignOutBefore() {
+  const snap = await getDocFromServer(_sessionsRef());
+  return snap.exists() ? Number(snap.data().signOutBefore) || 0 : 0;
+}
+export const setSignOutBefore = time => setDoc(_sessionsRef(), { signOutBefore: time });
+
 // ── Reading ──────────────────────────────────────────────────────────────────
 async function _fetchRaw() {
   try {
@@ -423,24 +469,34 @@ export function clearCache(uid = _uid) {
   _timers = {}; _private = {}; _raw = _emptyRaw(); _goalIds = {};
   localStorage.removeItem(_cacheKey(uid));
   localStorage.removeItem(_keysCacheKey(uid));
+  localStorage.removeItem(_passkeyCacheKey(uid));
 }
 
 /**
  * Permanently deletes every data document and security/keys for this user.
  * @param {{ everything?: boolean }} [opts] - Also delete UI preferences
  */
-export async function eraseData({ everything = false } = {}) {
+export async function eraseData({ everything = false, onProgress = () => {} } = {}) {
   const snaps = await Promise.all(COLLECTIONS.map(c => getDocsFromServer(collection(db, 'users', _uid, c))));
   const refs = [];
   snaps.forEach((snap, i) => snap.forEach(d => {
     if (!everything && COLLECTIONS[i] === 'settings' && PLAIN_SETTINGS.includes(d.id)) return;
     refs.push(_ref(COLLECTIONS[i], d.id));
   }));
+  // These have their own rules, which may not be published yet.
+  const extra = [[_passkeys(), id => _passkeyRef(id)], [collection(db, 'users', _uid, 'devices'), id => _ref('devices', id)]];
+  for (const [coll, ref] of extra) {
+    try { (await getDocsFromServer(coll)).forEach(d => refs.push(ref(d.id))); }
+    catch (e) { if (e?.code !== 'permission-denied') throw e; }
+  }
+  try { if ((await getDocFromServer(_sessionsRef())).exists()) refs.push(_sessionsRef()); }
+  catch (e) { if (e?.code !== 'permission-denied') throw e; }
   refs.push(_keysRef());
   for (let i = 0; i < refs.length; i += BATCH_LIMIT) {
     const batch = writeBatch(db);
     refs.slice(i, i + BATCH_LIMIT).forEach(r => batch.delete(r));
     await batch.commit();
+    onProgress(Math.min(refs.length, i + BATCH_LIMIT), refs.length);
   }
   clearCache();
   clearLegacyLocal();

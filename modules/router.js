@@ -30,6 +30,7 @@ const TITLES = {
   '/payslips/review':         'Review Payslip - PayUnite',
   '/settings':                'Settings - PayUnite',
   '/settings/privacy':        'Privacy - PayUnite',
+  '/settings/security':       'Security - PayUnite',
   '/savings':                 'Savings Goals - PayUnite',
   '/insights':                'Insights - PayUnite',
   '/achievements':            'Achievements - PayUnite',
@@ -46,7 +47,7 @@ const TITLES = {
 const PROTECTED = new Set([
   '/dashboard', '/new-month', '/new-month/adjustments', '/new-month/pots',
   '/edit-month', '/edit-month/adjustments', '/edit-month/pots',
-  '/history', '/tools', '/payslips/upload', '/payslips/review', '/settings', '/settings/privacy', '/savings',
+  '/history', '/tools', '/payslips/upload', '/payslips/review', '/settings', '/settings/privacy', '/settings/security', '/savings',
   '/insights', '/achievements', '/salary-calculator',
   '/tax-year', '/budget', '/cost-of-living', '/benefits',
 ]);
@@ -110,7 +111,7 @@ async function _render(path, { silent = false } = {}) {
   }
 
   // Screens that other modules don't know to close.
-  ['history-screen', 'tools-screen', 'salary-screen', 'payslip-screen', 'savings-screen'].forEach(id => {
+  ['history-screen', 'tools-screen', 'salary-screen', 'payslip-screen', 'savings-screen', 'security-screen'].forEach(id => {
     const el = document.getElementById(id); if (el) el.style.display = 'none';
   });
 
@@ -187,6 +188,10 @@ async function _render(path, { silent = false } = {}) {
     }
     case '/settings':
       window._renderSettings?.();
+      break;
+    case '/settings/security':
+      _showScreen('security-screen', true);
+      (await import('./security-ui.js')).showSecurity();
       break;
     case '/settings/privacy':
       import('./privacy.js').then(m => m.showPrivacy?.());

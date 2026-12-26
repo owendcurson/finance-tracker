@@ -7,7 +7,9 @@ import { auth,
          setPersistence, browserLocalPersistence, browserSessionPersistence } from './firebase.js';
 import { initBH } from './payday.js';
 import { applySettings } from './settings.js';
-import { unlock, loadData, wipe, deleteAccountFlow, finishProfile } from './vault.js';
+import { unlock, loadData, wipe, deleteAccountFlow, finishProfile, showDeleted } from './vault.js';
+import * as security from './security-ui.js';
+import * as store from './secure-store.js';
 import { navigate, resolvePendingRoute } from './router.js';
 
 // ── Session inactivity timeout (60 minutes) ───────────────────────────────────
@@ -97,6 +99,9 @@ async function openUserData(uid) {
   window._closeAuth?.();
   import('./splash.js').then(m => m.pauseSplash?.());
 
+  // Another device may have asked this one to sign out.
+  store.open(uid);
+  if (await security.sessionIsRevoked(uid)) { await confirmSignOut(); return new Promise(() => {}); }
   await unlock(uid);
   showSkeletonShell();
   const data = await loadData();
@@ -137,6 +142,7 @@ export function initAuth() {
       window._setMobileAvatarUser?.(shownName, user.email || '');
       showApp();
       startSessionWatcher();
+      security.start();
       import('./notifications.js').then(m => { m.checkPaydayNotifications(); m.maybeShowNotifBanner(); });
       import('./payday_modal.js').then(m => m.maybeShowPayday?.());
     } else {
@@ -145,10 +151,15 @@ export function initAuth() {
       state.unlocked = false;
       document.body.classList.remove('logged-in');
       stopSessionWatcher();
+      security.stop();
       // Reload after sign-out so no decrypted data stays in memory or the page.
       if (signedInUid) { await wipe(signedInUid); location.replace(document.baseURI); return; }
       showAuthScreen();
       navigate('/', { replace: true });
+      if (sessionStorage.getItem('pu_deleted')) {
+        sessionStorage.removeItem('pu_deleted');
+        showDeleted();
+      }
       if (sessionStorage.getItem('pu_session_expired')) {
         sessionStorage.removeItem('pu_session_expired');
         showSessionExpiredModal();

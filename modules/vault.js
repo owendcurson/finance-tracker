@@ -7,6 +7,8 @@
 import * as C from './crypto.js';
 import * as store from './secure-store.js';
 import { MIN_LENGTH, passphraseProblems } from './passphrase.js';
+import { pwnedCount, needsReverify, testRecoveryKey, lockDelay } from './security.js';
+import * as passkeys from './passkeys.js';
 import { auth, googleProvider, microsoftProvider, EmailAuthProvider,
          reauthenticateWithCredential, reauthenticateWithPopup, deleteUser, updateProfile,
          sendEmailVerification } from './firebase.js';
@@ -14,6 +16,42 @@ import { auth, googleProvider, microsoftProvider, EmailAuthProvider,
 let _uid = null;
 let _keys = null;
 let _username = ''; // held until there is a key to encrypt it with
+let _verifiedAt = 0; // last time the passphrase, passkey or recovery key was checked
+let _warnedPwned = '';
+
+const autoLock = () => localStorage.getItem('pu_autolock') || '60';
+const lastActive = () => Number(localStorage.getItem('pu_last_active')) || 0;
+const noteVerified = () => { _verifiedAt = Date.now(); };
+const attr = v => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+// Lets a password manager file the passphrase under the account. Email accounts
+// get a suffix so it cannot overwrite the saved account password.
+const userField = () => {
+  const email = auth.currentUser?.email || '';
+  const name = usesPassword() ? `${email} (encryption)` : email;
+  return `<input class="vault-user" type="text" id="pu-username" name="username" autocomplete="username" value="${attr(name)}" readonly tabindex="-1" aria-hidden="true">`;
+};
+const managerTip = '<p class="vault-note">Tip: save this in your password manager. You\'ll need it on each new device.</p>';
+
+// Adds a show/hide button to every password box on the screen.
+function addEyes(root) {
+  root.querySelectorAll('input[type="password"]').forEach(input => {
+    const wrap = document.createElement('div');
+    wrap.className = 'vault-eye';
+    input.before(wrap);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('aria-label', 'Show ' + (input.getAttribute('aria-label') || 'password').toLowerCase());
+    btn.innerHTML = '<i class="ti ti-eye"></i>';
+    btn.addEventListener('click', () => {
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.innerHTML = `<i class="ti ti-eye${show ? '-off' : ''}"></i>`;
+      btn.setAttribute('aria-label', btn.getAttribute('aria-label').replace(show ? 'Show' : 'Hide', show ? 'Hide' : 'Show'));
+    });
+    wrap.append(input, btn);
+  });
+}
 
 const q = (root, sel) => root.querySelector(sel);
 const aadPass = () => `${_uid}/security/passphrase`;
@@ -38,8 +76,9 @@ function show(title, sub, body) {
     ${body}
     <div class="auth-error vault-error" role="alert"></div>
   </div></div>`;
+  addEyes(ov);
   ov.scrollTop = 0;
-  q(ov, 'input')?.focus();
+  q(ov, 'input:not(.vault-user)')?.focus();
   return ov;
 }
 
@@ -79,14 +118,16 @@ function strength(pass, who) {
 // Email accounts also give their account password so the two can be compared here
 // on the device. The passphrase itself is never sent anywhere.
 const newPassFields = () => `
-  ${usesPassword() ? '<input class="auth-input" type="password" name="account" placeholder="Your account password (to check they differ)" autocomplete="current-password" aria-label="Account password">' : ''}
-  <input class="auth-input" type="password" name="pass" placeholder="New passphrase" autocomplete="new-password" aria-label="New passphrase">
+  ${userField()}
+  ${usesPassword() ? '<input class="auth-input" type="password" id="pu-account-password" name="account" placeholder="Your account password (to check they differ)" autocomplete="current-password" aria-label="Account password">' : ''}
+  <input class="auth-input" type="password" id="pu-new-passphrase" name="new-passphrase" placeholder="New passphrase" autocomplete="new-password" aria-label="New passphrase">
   <div class="vault-meter"><i></i></div><div class="vault-meter-label" aria-live="polite"></div>
-  <input class="auth-input" type="password" name="confirm" placeholder="Confirm passphrase" autocomplete="new-password" aria-label="Confirm passphrase">
-  <p class="vault-note">At least ${MIN_LENGTH} characters with a capital, a lower case letter, a number and a symbol. Do not use your name, email or account password.</p>`;
+  <input class="auth-input" type="password" id="pu-confirm-passphrase" name="confirm-passphrase" placeholder="Confirm passphrase" autocomplete="new-password" aria-label="Confirm passphrase">
+  <p class="vault-note">At least ${MIN_LENGTH} characters with a capital, a lower case letter, a number and a symbol. Do not use your name, email or account password.</p>
+  ${managerTip}`;
 
 function wireMeter(root) {
-  const input = q(root, '[name="pass"]');
+  const input = q(root, '[name="new-passphrase"]');
   const update = () => {
     const s = strength(input.value, personal(q(root, '[name="account"]')?.value));
     q(root, '.vault-meter i').dataset.score = s.score;
@@ -98,12 +139,12 @@ function wireMeter(root) {
 
 // Resolves to the accepted passphrase, or null after showing why it was refused.
 async function readNewPass(root) {
-  const pass = q(root, '[name="pass"]').value;
+  const pass = q(root, '[name="new-passphrase"]').value;
   const account = q(root, '[name="account"]')?.value;
   if (usesPassword() && !account) { fail(root, 'Enter your account password.'); return null; }
   const problems = passphraseProblems(pass, personal(account));
   if (problems.length) { fail(root, 'Your passphrase needs: ' + problems.join(', ') + '.'); return null; }
-  if (pass !== q(root, '[name="confirm"]').value) { fail(root, 'Passphrases do not match.'); return null; }
+  if (pass !== q(root, '[name="confirm-passphrase"]').value) { fail(root, 'Passphrases do not match.'); return null; }
   fail(root, '');
   if (usesPassword()) {
     // Confirms the account password is the real one, so the comparison means something.
@@ -112,6 +153,13 @@ async function readNewPass(root) {
       await busy(q(root, '.auth-submit'), 'Checking…', () => reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, account)));
     } catch (err) { fail(root, identityError(err?.code)); return null; }
   }
+  // Warns once about a passphrase seen in breaches; a second press accepts it.
+  if (pass !== _warnedPwned && await pwnedCount(pass)) {
+    _warnedPwned = pass;
+    fail(root, 'This passphrase has appeared in known data breaches. Choose another, or press Continue again to use it anyway.');
+    return null;
+  }
+  _warnedPwned = '';
   return pass;
 }
 
@@ -139,7 +187,7 @@ function showRecoveryKey(text, { cancellable = false } = {}) {
       </div>
       <form>
         <label class="auth-remember"><input type="checkbox" name="saved"> I have saved my recovery key</label>
-        <input class="auth-input" name="first" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="Type the first 4 characters" aria-label="First 4 characters of the recovery key">
+        <input class="auth-input" name="first" maxlength="4" autocapitalize="characters" placeholder="Type the first 4 characters" aria-label="First 4 characters of the recovery key">
         <button class="auth-submit">Continue</button>
       </form>
       ${cancellable ? '<button type="button" class="vault-link" data-act="cancel">Cancel and keep the old key</button>' : signOutLink}`);
@@ -207,6 +255,10 @@ const rememberKey = () => idb('readwrite', s => s.put({ key: C.getDataKey(), cre
 const forgetKey = uid => idb('readwrite', s => s.delete(uid)).catch(() => {});
 
 async function loadRemembered() {
+  // Auto-lock overrides "remember": on tab close never keeps a key, and a long
+  // idle gap since the app was last used forgets it.
+  const idle = lockDelay(autoLock());
+  if (autoLock() === 'close' || (idle && lastActive() && Date.now() - lastActive() > idle)) await forgetKey(_uid);
   const saved = await idb('readonly', s => s.get(_uid)).catch(() => null);
   if (!saved) return false;
   if (saved.createdAt !== _keys.createdAt) { await forgetKey(_uid); return false; }
@@ -368,7 +420,7 @@ export function finishProfile() {
 // ── Setup ────────────────────────────────────────────────────────────────────
 async function setup() {
   const pass = await askNewPassphrase('Secure your data',
-    'Your data is encrypted on your device. Nobody else can read it, including the developer. If you lose both your passphrase and recovery key, your data cannot be recovered.');
+    'Your data is encrypted on your device. Nobody else can read it, including the developer. If you lose both your passphrase and recovery key, your data cannot be recovered. <a href="/privacy-policy" target="_blank" rel="noopener">How your data is protected</a>');
   const recovery = await C.generateRecoveryKey();
   await showRecoveryKey(recovery.text);
   show('Secure your data', 'Setting up encryption…', '');
@@ -389,6 +441,7 @@ async function setup() {
   });
   _keys = keys;
   C.setDataKey(await C.unwrapDek(keys.wrappedPassphrase, kek, aadPass()));
+  noteVerified();
 }
 
 // ── Unlock ───────────────────────────────────────────────────────────────────
@@ -401,12 +454,15 @@ const failures = () => Number(sessionStorage.getItem('pu_unlock_failures')) || 0
 const delayFor = n => n < 3 ? 0 : Math.min(60, 2 ** (n - 2));
 
 // Resolves 'unlocked', 'recover' or 'lost'.
-function askUnlock() {
+function askUnlock(records = []) {
   return new Promise(resolve => {
-    const root = show('Unlock your data', 'Enter your encryption passphrase.', `
-      <form>
-        <input class="auth-input" type="password" name="pass" placeholder="Passphrase" autocomplete="current-password" aria-label="Passphrase">
-        <label class="auth-remember"><input type="checkbox" name="remember"> Remember on this device</label>
+    const passkey = records.length && passkeys.supported();
+    const root = show('Unlock your data', passkey ? 'Use your passkey or your passphrase.' : 'Enter your encryption passphrase.', `
+      ${passkey ? '<button type="button" class="auth-submit" data-act="passkey"><i class="ti ti-fingerprint"></i> Unlock with passkey</button><button type="button" class="vault-link" data-act="use-pass">Use passphrase instead</button>' : ''}
+      <form${passkey ? ' hidden' : ''}>
+        ${userField()}
+        <input class="auth-input" type="password" id="pu-passphrase" name="passphrase" placeholder="Passphrase" autocomplete="current-password" aria-label="Passphrase">
+        ${autoLock() === 'close' ? '' : '<label class="auth-remember"><input type="checkbox" name="remember"> Remember on this device</label>'}
         <button class="auth-submit">Unlock</button>
       </form>
       <button type="button" class="vault-link" data-act="recover">Forgot passphrase? Use recovery key</button>
@@ -415,8 +471,25 @@ function askUnlock() {
     wireSignOut(root);
     q(root, '[data-act="recover"]').addEventListener('click', () => resolve('recover'));
     q(root, '[data-act="lost"]').addEventListener('click', () => resolve('lost'));
+    q(root, '[data-act="use-pass"]')?.addEventListener('click', e => {
+      q(root, 'form').hidden = false;
+      e.currentTarget.remove();
+      q(root, '#pu-passphrase').focus();
+    });
+    const passkeyButton = q(root, '[data-act="passkey"]');
+    const usePasskey = async () => {
+      fail(root, '');
+      try {
+        C.setDataKey(await passkeys.unlockWith(records, _uid));
+        noteVerified();
+        resolve('unlocked');
+      } catch (err) { fail(root, passkeys.explain(err)); }
+    };
+    passkeyButton?.addEventListener('click', usePasskey);
+    // Only when the user has asked for it in Security settings.
+    if (passkeyButton && localStorage.getItem('pu_passkey_auto') === '1') usePasskey();
 
-    const btn = q(root, '.auth-submit');
+    const btn = q(root, 'form .auth-submit');
     const cooldown = () => {
       let left = delayFor(failures());
       if (!left) return;
@@ -433,7 +506,7 @@ function askUnlock() {
 
     q(root, 'form').addEventListener('submit', async e => {
       e.preventDefault();
-      const input = q(root, '[name="pass"]');
+      const input = q(root, '[name="passphrase"]');
       if (btn.disabled || !input.value) return;
       fail(root, '');
       let key = null;
@@ -449,7 +522,8 @@ function askUnlock() {
       }
       sessionStorage.removeItem('pu_unlock_failures');
       C.setDataKey(key);
-      if (q(root, '[name="remember"]').checked) await rememberKey();
+      noteVerified();
+      if (q(root, '[name="remember"]')?.checked) await rememberKey();
       resolve('unlocked');
     });
   });
@@ -460,7 +534,7 @@ async function recover() {
   const dek = await new Promise(resolve => {
     const root = show('Use your recovery key', 'Type or paste the key you saved. Dashes and capitals do not matter.', `
       <form>
-        <input class="auth-input" name="key" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-…" aria-label="Recovery key">
+        <input class="auth-input" id="pu-recovery-key" name="recovery-key" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-…" aria-label="Recovery key">
         <button class="auth-submit">Continue</button>
       </form>
       <button type="button" class="vault-link" data-act="back">Back</button>`);
@@ -468,7 +542,7 @@ async function recover() {
     q(root, 'form').addEventListener('submit', async e => {
       e.preventDefault();
       try {
-        const kek = await C.importRecoveryKey(q(root, '[name="key"]').value);
+        const kek = await C.importRecoveryKey(q(root, '[name="recovery-key"]').value);
         resolve(await C.unwrapDek(_keys.wrappedRecovery, kek, aadRec(), true));
       } catch (err) { fail(root, 'That recovery key is not correct.'); }
     });
@@ -490,6 +564,7 @@ async function recover() {
   _keys = keys;
   C.setDataKey(await C.unwrapDek(keys.wrappedPassphrase, kek, aadPass()));
   sessionStorage.removeItem('pu_unlock_failures');
+  noteVerified();
   return true;
 }
 
@@ -500,7 +575,7 @@ function identityCheck() {
   const ids = (user?.providerData || []).map(p => p.providerId);
   if (ids.includes('password')) {
     return {
-      field: '<input class="auth-input" type="password" name="password" placeholder="Your account password" autocomplete="current-password" aria-label="Account password">',
+      field: '<input class="auth-input" type="password" id="pu-account-password" name="password" placeholder="Your account password" autocomplete="current-password" aria-label="Account password">',
       run: root => reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, q(root, '[name="password"]').value)),
     };
   }
@@ -524,17 +599,22 @@ function identityError(code) {
 
 // Type DELETE and sign in again, then run the irreversible work.
 // Resolves false if the user goes back.
-function confirmDestructive({ title, sub, action, work }) {
+function confirmDestructive({ title, sub, action, work, exportFirst }) {
   return new Promise(resolve => {
     const check = identityCheck();
     const root = show(title, sub, `
+      ${exportFirst ? '<button type="button" class="vault-btn" data-act="export"><i class="ti ti-download"></i> Download my data first</button>' : ''}
       <form>
         ${check.field}
-        <input class="auth-input" name="word" autocomplete="off" placeholder="Type DELETE to confirm" aria-label="Type DELETE to confirm">
+        <input class="auth-input" name="word" placeholder="Type DELETE to confirm" aria-label="Type DELETE to confirm">
         <button class="auth-submit vault-danger">${check.label || action}</button>
       </form>
       <button type="button" class="vault-link" data-act="back">Back</button>`);
     q(root, '[data-act="back"]').addEventListener('click', () => resolve(false));
+    q(root, '[data-act="export"]')?.addEventListener('click', async e => {
+      try { await busy(e.currentTarget, 'Preparing…', exportFirst); }
+      catch (err) { fail(root, 'Could not create the download. Check your connection and try again.'); }
+    });
     q(root, 'form').addEventListener('submit', async e => {
       e.preventDefault();
       if (q(root, '[name="word"]').value !== 'DELETE') return fail(root, 'Type DELETE in capitals to confirm.');
@@ -544,7 +624,7 @@ function confirmDestructive({ title, sub, action, work }) {
       try { await busy(btn, 'Checking…', () => confirmed); }
       catch (err) { return fail(root, identityError(err?.code)); }
       try {
-        await busy(btn, 'Deleting…', work);
+        await busy(btn, 'Deleting…', () => work((done, total) => { btn.textContent = `Deleting ${done} of ${total}…`; }));
         resolve(true);
       } catch (err) {
         console.error('delete failed:', err?.code);
@@ -566,19 +646,120 @@ const lostBoth = () => confirmDestructive({
 export async function deleteAccountFlow() {
   const user = auth.currentUser;
   if (!user) return;
+  // Someone whose email is unverified may have no keys yet.
+  const hasData = !!_keys;
+  if (hasData && !await requireRecentAuth()) return;
   const done = await confirmDestructive({
     title: 'Delete your account',
     sub: 'This permanently deletes your account and all its data. It cannot be undone.',
     action: 'Delete my account',
-    work: async () => {
-      await store.eraseData({ everything: true });
+    exportFirst: hasData ? () => import('./security-ui.js').then(m => m.writeExport()) : null,
+    work: async onProgress => {
+      await store.eraseData({ everything: true, onProgress });
       await forgetKey(user.uid);
+      sessionStorage.setItem('pu_deleted', '1');
       await deleteUser(user);
       localStorage.clear();
     },
   });
   if (!done) close();
 }
+
+/** The final confirmation shown after an account has been deleted. */
+export function showDeleted() {
+  const root = show('Account deleted', 'Your account and all its data have been permanently deleted.', '<button type="button" class="auth-submit" data-act="ok">OK</button>');
+  q(root, '[data-act="ok"]').addEventListener('click', close);
+}
+
+// ── Re-verification and Security settings ────────────────────────────────────
+/**
+ * Asks for the passphrase or a passkey unless one was checked in the last five
+ * minutes.
+ * @returns {Promise<boolean>} False if the user cancels
+ */
+export async function requireRecentAuth() {
+  if (!needsReverify(_verifiedAt, Date.now())) return true;
+  const records = passkeys.supported() ? await store.listPasskeys() : [];
+  const ok = await new Promise(resolve => {
+    const root = show('Confirm it\'s you', 'Enter your passphrase to continue.', `
+      ${records.length ? '<button type="button" class="vault-btn" data-act="passkey"><i class="ti ti-fingerprint"></i> Use passkey</button>' : ''}
+      <form>
+        ${userField()}
+        <input class="auth-input" type="password" id="pu-passphrase" name="passphrase" placeholder="Passphrase" autocomplete="current-password" aria-label="Passphrase">
+        <button class="auth-submit">Confirm</button>
+      </form>
+      <button type="button" class="vault-link" data-act="cancel">Cancel</button>`);
+    q(root, '[data-act="cancel"]').addEventListener('click', () => resolve(false));
+    q(root, '[data-act="passkey"]')?.addEventListener('click', async () => {
+      try { await passkeys.unlockWith(records, _uid); resolve(true); }
+      catch (err) { fail(root, passkeys.explain(err)); }
+    });
+    q(root, 'form').addEventListener('submit', async e => {
+      e.preventDefault();
+      await busy(q(root, '.auth-submit'), 'Checking…', async () => {
+        try { await unwrapWithPassphrase(q(root, '[name="passphrase"]').value); resolve(true); }
+        catch (err) { fail(root, 'That passphrase is not correct.'); }
+      });
+    });
+  });
+  if (ok) noteVerified();
+  close();
+  return ok;
+}
+
+/**
+ * Registers a passkey. Wrapping needs an extractable copy of the data key, so
+ * this always asks for the passphrase.
+ * @returns {Promise<boolean>} True when a passkey was added
+ */
+export async function addPasskey(label) {
+  const res = await askCurrent('Unlock with a passkey', 'Enter your passphrase, then follow your device\'s passkey prompt.', false);
+  if (!res) { close(); return false; }
+  noteVerified();
+  return new Promise(resolve => {
+    const root = show('Unlock with a passkey', 'Your device will ask for Face ID, Touch ID or your screen lock, possibly twice.', `
+      <button type="button" class="auth-submit" data-act="create">Create passkey</button>
+      <button type="button" class="vault-link" data-act="cancel">Cancel</button>`);
+    q(root, '[data-act="cancel"]').addEventListener('click', () => { close(); resolve(false); });
+    // Started from a tap, which iPhone requires before showing the prompt.
+    q(root, '[data-act="create"]').addEventListener('click', async e => {
+      fail(root, '');
+      try {
+        await busy(e.currentTarget, 'Waiting for your device…', () => passkeys.register({ uid: _uid, email: auth.currentUser.email || 'PayUnite', dek: res.dek, label }));
+        close();
+        resolve(true);
+      } catch (err) { fail(root, passkeys.explain(err)); }
+    });
+  });
+}
+
+/** Checks a recovery key without changing it, and records that it worked. */
+export function testRecovery() {
+  return new Promise(resolve => {
+    const root = show('Test your recovery key', 'This only checks the key. Nothing about your data changes.', `
+      <form>
+        <input class="auth-input" id="pu-recovery-key" name="recovery-key" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-…" aria-label="Recovery key">
+        <button class="auth-submit">Test key</button>
+      </form>
+      <button type="button" class="vault-link" data-act="cancel">Close</button>`);
+    q(root, '[data-act="cancel"]').addEventListener('click', () => { close(); resolve(false); });
+    q(root, 'form').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!await testRecoveryKey(C, q(root, '[name="recovery-key"]').value, _keys.wrappedRecovery, aadRec())) return fail(root, 'That recovery key is not correct.');
+      try {
+        const keys = { ..._keys, lastRecoveryKeyTestAt: new Date().toISOString() };
+        await store.saveKeys(keys);
+        _keys = keys;
+      } catch (err) { return fail(root, 'The key works, but the test date could not be saved.'); }
+      close();
+      const m = await import('./utils.js'); m.toast('Your recovery key works');
+      resolve(true);
+    });
+  });
+}
+
+/** Dates from security/keys, for reminders. Contains no key material. */
+export const keyDates = () => ({ createdAt: _keys?.createdAt, lastRecoveryKeyTestAt: _keys?.lastRecoveryKeyTestAt });
 
 /**
  * Blocks until the signed-in user's data key is in memory.
@@ -594,7 +775,7 @@ export async function unlock(uid) {
     _keys = await retrying(() => store.getKeys());
     if (!_keys) { await askProfile(); await setup(); break; }
     if (await loadRemembered()) break;
-    const choice = await askUnlock();
+    const choice = await askUnlock(await store.listPasskeys());
     if (choice === 'unlocked') break;
     if (choice === 'recover' && await recover()) break;
     if (choice === 'lost') await lostBoth();
@@ -683,6 +864,7 @@ export async function wipe(uid) {
   C.lock();
   await forgetKey(uid);
   store.clearCache(uid);
+  localStorage.removeItem(`pu_session_${uid}`);
 }
 
 /**
@@ -700,7 +882,8 @@ function askCurrent(title, sub, withNew) {
   return new Promise(resolve => {
     const root = show(title, sub, `
       <form>
-        <input class="auth-input" type="password" name="current" placeholder="Current passphrase" autocomplete="current-password" aria-label="Current passphrase">
+        ${withNew ? '' : userField()}
+        <input class="auth-input" type="password" id="pu-current-passphrase" name="current" placeholder="Current passphrase" autocomplete="current-password" aria-label="Current passphrase">
         ${withNew ? newPassFields() : ''}
         <button class="auth-submit">Continue</button>
       </form>

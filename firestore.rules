@@ -49,6 +49,26 @@ service cloud.firestore {
       allow read, write: if isOwner(userId);
     }
 
+    // Holds the time before which other sessions should sign themselves out.
+    match /users/{userId}/security/sessions {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['signOutBefore'])
+        && request.resource.data.signOutBefore is number;
+    }
+
+    // The data key wrapped by a passkey. No passkey secret is stored.
+    match /users/{userId}/security/passkeys/items/{passkeyId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['credentialId', 'salt', 'wrapped', 'label', 'createdAt', 'lastUsedAt']);
+    }
+
+    match /users/{userId}/devices/{deviceId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId) && encryptedOnly([]);
+    }
+
     match /users/{userId}/months/{monthId} {
       allow read, delete: if isOwner(userId);
       allow create, update: if isOwner(userId)

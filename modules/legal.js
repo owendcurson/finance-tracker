@@ -65,7 +65,7 @@ export function showPrivacyPolicy() {
     `)}
     ${section('Where your data is stored', `
       ${p('All financial and account data is stored in <strong>Google Firebase Firestore</strong>, in the <strong>eur3 multi-region cluster (Europe)</strong>. Google LLC acts as a data processor on our behalf under a Data Processing Agreement. Database security rules enforce that each user can only access their own data.')}
-      ${p('<strong>Your financial data is encrypted in your browser before it is stored. The developer cannot read it.</strong> It can only be unlocked with your encryption passphrase or recovery key. If you lose both, it cannot be recovered. Your email address, name, record dates and app preferences are not encrypted.')}
+      ${p('<strong>Your financial data is encrypted in your browser before it is stored. The developer cannot read it.</strong> It can only be unlocked with your encryption passphrase, your recovery key or a passkey you have added. If you lose them all, it cannot be recovered. You can download or delete your data in Settings, then Security. Your email address, name, record dates and app preferences are not encrypted.')}
       ${p('Contact form submissions are processed by <strong>Formspree Inc.</strong>, a third-party form service. Submissions are forwarded to our email address and stored temporarily by Formspree.')}
       ${p('Cloudflare processes network traffic and provides basic analytics. No personally identifiable information is shared with Cloudflare beyond what is inherent in routing web requests (IP address, user agent).')}
     `)}
