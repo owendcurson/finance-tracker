@@ -86,6 +86,38 @@ export function coverage(input) {
   });
 }
 
+/**
+ * What paying costs out of a goal does to that goal's own target. A cost can be
+ * covered on the day and still leave the goal short.
+ * @returns {Array<object>} One entry per funding goal that has a target
+ */
+export function goalImpact(input) {
+  const { today, paydays, goals, expenses } = input;
+  const ahead = paydays.filter(d => d > today);
+  return goals.map(goal => {
+    const costs = upcoming(expenses).filter(e => e.fundingGoalId === goal.id);
+    const spend = sum(costs.map(e => e.amount));
+    if (!spend || !(goal.target > 0)) return null;
+    const dated = goal.targetDate && goal.targetDate > today;
+    const months = dated ? paydaysUntil(paydays, today, goal.targetDate) : 0;
+    const path = track(goal, ahead.length);
+    const without = months ? path[months - 1] : goal.balance;
+    // Only costs paid by the target date count against it.
+    const spentByThen = sum(costs.filter(e => !dated || e.date <= goal.targetDate).map(e => e.amount));
+    const after = Math.max(0, round(without - spentByThen));
+    const reach = extra => { const i = path.findIndex((v, n) => v - extra >= goal.target && ahead[n] >= costs[costs.length - 1].date); return i < 0 ? null : ahead[i]; };
+    const gap = dated ? Math.max(0, round(goal.target - after)) : 0;
+    return {
+      goalId: goal.id, name: goal.name, target: goal.target, targetDate: dated ? goal.targetDate : '', spend: spentByThen,
+      without, after, gap, monthsLeft: months,
+      // How much of the gap the costs themselves cause.
+      causedByCosts: Math.min(gap, spentByThen),
+      extraMonthly: gap && months ? up5(gap / months) : 0,
+      reachedWithout: reach(0), reachedAfter: reach(spend),
+    };
+  }).filter(Boolean);
+}
+
 const upcoming = expenses => expenses.filter(e => e.status === 'upcoming').slice().sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 
 // ── Plan building ────────────────────────────────────────────────────────────

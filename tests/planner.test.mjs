@@ -106,3 +106,13 @@ test('an applied plan counts as covered and its spare money is not reused', () =
   const second = P.plan(input({ goals, committed: [180, 180], expenses: [cost('mot', 450, '2027-03-14'), cost('tyre', 100, '2027-03-20')] }));
   second.plans.forEach(p => assert.ok(p.freeByMonth.slice(0, 2).every(m => m.value === 0)));
 });
+
+test('a covered cost still shows what it does to the goal target', () => {
+  const goals = [goal('hol', 'Trading 212', 3000, 300, { target: 7000, targetDate: '2027-12-31' })];
+  const r = P.plan(input({ goals, expenses: [cost('trip', 1200, '2027-06-12')] }));
+  assert.equal(r.short, 0, 'the money is there on the day');
+  const [hit] = P.goalImpact(input({ goals, expenses: [cost('trip', 1200, '2027-06-12')] }));
+  assert.deepEqual([hit.without, hit.after, hit.gap, hit.monthsLeft, hit.extraMonthly], [6600, 5400, 1600, 12, 135]);
+  assert.equal(hit.causedByCosts, 1200);
+  assert.ok(hit.reachedAfter > hit.reachedWithout);
+});

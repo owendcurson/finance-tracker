@@ -100,15 +100,32 @@ function reply(expenseId) {
   const c = result.coverage.find(x => x.expense.id === expenseId);
   if (!c) return;
   const e = c.expense;
-  if (!c.shortfall) return say(`Good news: ${e.name} is covered. ${c.goal.name} will have ${gbp(c.available)} by ${shortDate(e.date)}${c.status === 'tight' ? ', with little to spare' : ''}.`);
+  if (!c.shortfall) {
+    const hit = P.goalImpact(D.plannerInput()).find(i => i.goalId === e.fundingGoalId);
+    say(`${e.name} is covered. ${c.goal.name} will have ${gbp(c.available)} by ${shortDate(e.date)}${c.status === 'tight' ? ', with little to spare' : ''}.`);
+    if (hit && (hit.gap || hit.reachedAfter !== hit.reachedWithout)) say(impactText(hit));
+    return;
+  }
   const have = c.goal ? `${c.goal.name} has ${gbp(c.balanceNow)}${c.available !== c.balanceNow ? ` and will have ${gbp(c.available)} by then` : ''}` : 'No savings goal is set aside for it';
   const ways = result.plans.length;
   say(`Your ${e.name} is ${gbp(e.amount)}. ${have}, so you're ${gbp(c.shortfall)} short by ${shortDate(e.date)}. ${ways ? `Here ${ways === 1 ? 'is one way' : `are ${ways} ways`} to cover it.` : 'I can\'t find a way to cover all of it from your current figures, so here is what would help.'}`);
 }
 
+// A plain sentence about what the costs do to one goal's target.
+function impactText(i) {
+  const later = i.reachedAfter ? `you'd reach ${gbp(i.target)} around ${shortDate(i.reachedAfter)}` : `${gbp(i.target)} is more than three years away at this rate`;
+  if (!i.targetDate) return `Paying from ${i.name} takes ${gbp(i.spend)} out of it, so ${later}. Add a target date to the goal to see what you'd need each month.`;
+  if (!i.gap) return `${i.name} still reaches ${gbp(i.target)} by ${shortDate(i.targetDate)}, even after paying ${gbp(i.spend)}.`;
+  const already = i.without < i.target ? `Without this you're already on course for ${gbp(i.without)}. ` : '';
+  return `But your ${i.name} goal is ${gbp(i.target)} by ${shortDate(i.targetDate)}. ${already}After paying ${gbp(i.spend)} you'd have ${gbp(i.after)}, which is ${gbp(i.gap)} short. To stay on track you'd need about ${gbp(i.extraMonthly)} more a month, or ${later}.`;
+}
+
 function goalsAnswer() {
-  const result = P.plan(D.plannerInput());
-  if (!result.short) return say('Your upcoming costs are covered, so your goals don\'t need to change.');
+  const input = D.plannerInput(), result = P.plan(input), impacts = P.goalImpact(input);
+  if (!result.short) {
+    if (!impacts.length) return say('Your upcoming costs are covered, and none of them affects a goal target.');
+    return impacts.forEach(i => say(impactText(i)));
+  }
   if (!result.plans.length) return say('No plan covers everything yet, so I can\'t show new goal dates.');
   result.plans.forEach(p => say(`${p.name}: ${p.goalChanges.map(g => `${g.name} ${!g.targetFrom ? 'has no projected finish' : g.targetTo === g.targetFrom ? 'stays on course for ' + monthName(g.targetFrom) : `moves from ${monthName(g.targetFrom)} to ${g.targetTo ? monthName(g.targetTo) : 'beyond three years'}`}`).join('; ') || 'no goals change'}.`));
 }
@@ -151,12 +168,21 @@ export function showPlanner() {
       <button type="button" class="btn btn-sm btn-outline" data-act="paid">Record payment</button>
       <button type="button" class="btn btn-sm btn-outline" data-act="cancel">Cancel</button></span></li>`).join('');
 
+  const spare = result.free.value;
+  const behind = P.goalImpact(input).filter(i => i.gap > 0);
+  const impactCards = behind.map(i => `<div class="card" data-goal="${esc(i.goalId)}"><h2>Your ${esc(i.name)} goal</h2>
+    <p class="pl-text">${esc(impactText(i).replace(/^But your/, 'Your'))}</p>
+    ${i.extraMonthly ? `<p class="ps-small">${i.extraMonthly <= spare ? `${gbp(i.extraMonthly)} a month fits within your ${gbp(spare)} of spare money.` : `That's more than your ${gbp(spare)} of spare money a month, so a later date may be more realistic.`}</p>` : ''}
+    <div class="pl-btns">${i.extraMonthly && i.extraMonthly <= spare ? `<button type="button" class="btn btn-primary" data-act="keep">Save ${gbp(i.extraMonthly)} more a month</button>` : ''}
+      ${i.reachedAfter ? `<button type="button" class="btn btn-outline" data-act="shift">Move target to ${shortDate(i.reachedAfter)}</button>` : ''}</div></div>`).join('');
+
   root.innerHTML = `<h1 class="screen-title">Savings Planner</h1>
     <div class="card pl-chat" aria-live="polite">${chat.slice(-8).map(m => `<p class="pl-msg pl-${m.from}">${esc(m.text)}</p>`).join('')}
       <div class="pl-chips">${[['add', 'Add an expense'], ['changed', 'It cost more than expected'], ['options', 'Show my options'], ['goals', 'What happens to my goals?']]
     .map(([a, t]) => `<button type="button" class="btn btn-sm btn-outline" data-act="${a}">${t}</button>`).join('')}</div></div>
     ${result.plans.length ? `<div class="pl-grid">${result.plans.map(planCard).join('')}</div>` : ''}
     ${result.alternatives ? alternativesCard(result.alternatives) : ''}
+    ${impactCards}
     ${rows ? `<div class="card"><h2>Upcoming costs</h2><ul class="pl-list pl-costs">${rows}</ul></div>` : ''}
     <div class="card"><h2>Your spare money</h2>
       <p class="ps-small">I plan with ${gbp(free.value)} a month, a careful figure: the lower of your 6-month average (${gbp(free.six)}) and 90% of your 3-month average (${gbp(free.three)}), less your buffer.</p>
@@ -176,6 +202,9 @@ export function showPlanner() {
     if (planId) return go('/savings/plan/' + planId);
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
+    const behindGoal = behind.find(i => i.goalId === e.target.closest('[data-goal]')?.dataset.goal);
+    if (act === 'keep') return keepOnTrack(behindGoal);
+    if (act === 'shift') return shiftTarget(behindGoal);
     const id = e.target.closest('[data-id]')?.dataset.id;
     if (act === 'add') expenseSheet();
     else if (act === 'changed') costMore();
@@ -189,6 +218,29 @@ export function showPlanner() {
       showPlanner();
     } else if (act === 'goals') { say('What happens to my goals?', 'you'); goalsAnswer(); showPlanner(); }
   };
+}
+
+// Queues the extra saving as next-month pot changes, reviewed on New Month.
+async function keepOnTrack(i) {
+  if (!confirm(`Add ${gbp(i.extraMonthly)} a month to your ${i.name} pot for ${i.monthsLeft} months? You'll review it on New Month.`)) return;
+  const undo = snapshot();
+  const schedule = Array(i.monthsLeft).fill(i.extraMonthly);
+  const item = { id: newId(), goalId: i.goalId, potName: null, amount: schedule[0], schedule, mode: 'one-off', planName: `Keep ${i.name} on track`, sourceTransactionId: null, transferId: null, createdAt: Date.now(), acknowledged: false, appliedToMonthId: null };
+  await store.writePrivate('potAdjustments', { items: [...(store.readPrivate('potAdjustments')?.items || []), item] });
+  say(`Done. ${gbp(i.extraMonthly)} a month is lined up for ${i.name}.`);
+  refresh();
+  undoToast('Extra saving lined up', undo);
+}
+
+async function shiftTarget(i) {
+  const goal = state.savingsGoals[i.goalId];
+  if (!goal || !confirm(`Change the ${i.name} target date to ${shortDate(i.reachedAfter)}?`)) return;
+  const undo = snapshot();
+  goal.targetDate = i.reachedAfter;
+  await saveGoal(goal.potName, goal);
+  say(`${i.name} now aims for ${shortDate(i.reachedAfter)}.`);
+  refresh();
+  undoToast('Target date moved', undo);
 }
 
 async function cancel(id) {
