@@ -67,7 +67,7 @@ export function showPrivacyPolicy() {
       ${p('All financial and account data is stored in <strong>Google Firebase Firestore</strong>, in the <strong>eur3 multi-region cluster (Europe)</strong>. Google LLC acts as a data processor on our behalf under a Data Processing Agreement. Database security rules enforce that each user can only access their own data.')}
       ${p('<strong>Your financial data is encrypted in your browser before it is stored. The developer cannot read it.</strong> It can only be unlocked with your encryption passphrase, your recovery key or a passkey you have added. If you lose them all, it cannot be recovered. Planning is calculated on your device. You can download or delete your data in Settings, then Security. Your email address, name, record dates and app preferences are not encrypted.')}
       ${p('Contact form submissions are processed by <strong>Formspree Inc.</strong>, a third-party form service. Submissions are forwarded to our email address and stored temporarily by Formspree.')}
-      ${p('If we email you an invite, your email address and the message are processed by <strong>Brevo</strong>, an email service. We don\'t save the address in the app.')}
+      ${p('Invites, and feedback you send while signed in (your name, email address, message and the page you were on), are processed by <strong>Brevo</strong>, an email service. We don\'t save invite addresses in the app.')}
       ${p('Cloudflare processes network traffic and provides basic analytics. No personally identifiable information is shared with Cloudflare beyond what is inherent in routing web requests (IP address, user agent).')}
     `)}
     ${section('How long we keep your data', `

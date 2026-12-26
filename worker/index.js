@@ -1,5 +1,5 @@
 /**
- * Cloudflare Worker for /api/send-invite. Everything else is served as static files.
+ * Cloudflare Worker for /api/send-invite and /api/feedback. Everything else is served as static files.
  * Only a PayUnite administrator can send, proved with their own Firebase sign-in:
  * Firestore checks the token and only returns admins/{uid} to that person.
  * The Brevo key is the secret BREVO_API_KEY, set in the Cloudflare dashboard.
@@ -53,18 +53,87 @@ The PayUnite Team`;
   return { textContent, htmlContent };
 }
 
-function uidFrom(token) {
+/** The token's contents. Only trustworthy after Firestore has accepted the same token. */
+function claimsFrom(token) {
   try {
     const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    const uid = JSON.parse(atob(part)).sub;
-    return /^[A-Za-z0-9]{1,128}$/.test(uid) ? uid : '';
-  } catch (e) { return ''; }
+    const bytes = Uint8Array.from(atob(part), c => c.charCodeAt(0));
+    const claims = JSON.parse(new TextDecoder().decode(bytes));
+    return /^[A-Za-z0-9]{1,128}$/.test(claims.sub) ? claims : null;
+  } catch (e) { return null; }
+}
+
+const bearer = request => (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
+
+const brevo = (env, message) => fetch('https://api.brevo.com/v3/smtp/email', {
+  method: 'POST',
+  headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ sender: FROM, ...message }),
+});
+
+// ── Feedback ─────────────────────────────────────────────────────────────────
+const KINDS = ['Problem', 'Idea', 'Question'];
+const recent = new Map(); // a light limit per person: 3 in 10 minutes
+
+export function feedbackReceipt(name, now = new Date()) {
+  const hello = name ? `Hi ${name},` : 'Hi,';
+  const banner = isNewYear(now) ? 'email-banner-nye.png' : 'email-banner.png';
+  const lines = ['Thanks for your feedback. We\'ve received it and will reply if we need more detail.'];
+  const p = 'margin:0 0 16px;font-size:16px;line-height:1.6;color:#334155;';
+  return {
+    textContent: `${hello}\n\n${lines[0]}\n\nThanks,\nThe PayUnite Team`,
+    htmlContent: `<!DOCTYPE html><html lang="en"><body style="margin:0;padding:24px 12px;background:#eef0f7;font-family:Arial,Helvetica,sans-serif;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;">
+<tr><td style="background:#0a0e1a;color:#ffffff;text-align:center;"><img src="${SITE}/assets/${banner}" width="520" alt="PayUnite" style="display:block;width:100%;max-width:520px;height:auto;border:0;"></td></tr>
+<tr><td style="padding:28px 28px 12px;"><p style="${p}">${escapeHtml(hello)}</p><p style="${p}">${lines[0]}</p><p style="${p}">Thanks,<br>The PayUnite Team</p></td></tr>
+</table></body></html>`,
+  };
+}
+
+export async function sendFeedback(request, env) {
+  if (request.method !== 'POST') return reply(405, 'method');
+  const token = bearer(request), claims = claimsFrom(token);
+  if (!claims) return reply(401, 'signin');
+  // Only you can read your own keys record, so this proves the sign-in is genuine.
+  const own = await fetch(`${DB}/users/${claims.sub}/security/keys`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!own.ok) return reply(403, 'account');
+
+  let body;
+  try { body = await request.json(); } catch (e) { return reply(400, 'request'); }
+  const message = String(body?.message || '').trim();
+  if (message.length < 10 || message.length > 2000) return reply(400, 'message');
+  const kind = KINDS.includes(body?.kind) ? body.kind : 'Question';
+  const page = /^\/[\w\/-]{0,120}$/.test(body?.page) ? body.page : '';
+  const version = /^[\d.]{1,12}$/.test(body?.version) ? body.version : '';
+  if (!env.BREVO_API_KEY) return reply(503, 'setup');
+
+  const now = Date.now();
+  const times = (recent.get(claims.sub) || []).filter(t => now - t < 600000);
+  if (times.length >= 3) return reply(429, 'limit');
+  recent.set(claims.sub, [...times, now]);
+
+  const email = String(claims.email || ''), name = String(claims.name || '').trim().slice(0, 60);
+  const sent = await brevo(env, {
+    to: [{ email: 'help@payunite.co.uk' }],
+    ...(email && { replyTo: { email } }),
+    subject: `PayUnite feedback: ${kind}`,
+    textContent: `${message}\n\n---\nFrom: ${name || 'No name'} <${email}>${claims.email_verified ? '' : ' (not verified)'}\nPage: ${page}\nVersion: ${version}`,
+  });
+  if (!sent.ok) return reply(502, 'send');
+
+  // The confirmation only ever goes to the sender's own, verified address.
+  let confirmed = false;
+  if (email && claims.email_verified) {
+    const receipt = await brevo(env, { to: [{ email }], replyTo: { email: 'help@payunite.co.uk' }, subject: 'We got your feedback', ...feedbackReceipt(name.split(' ')[0]) });
+    confirmed = receipt.ok;
+  }
+  return new Response(JSON.stringify({ ok: true, confirmed }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 }
 
 export async function sendInvite(request, env) {
   if (request.method !== 'POST') return reply(405, 'method');
-  const token = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
-  const uid = uidFrom(token);
+  const token = bearer(request);
+  const uid = claimsFrom(token)?.sub;
   if (!uid) return reply(401, 'signin');
   const admin = await fetch(`${DB}/admins/${uid}`, { headers: { Authorization: `Bearer ${token}` } });
   if (!admin.ok) return reply(403, 'admin');
@@ -81,21 +150,19 @@ export async function sendInvite(request, env) {
   if (!fields || fields.usedBy?.stringValue) return reply(400, 'code');
   if (!env.BREVO_API_KEY) return reply(503, 'setup');
 
-  const sent = await fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'POST',
-    headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      sender: FROM, replyTo: { email: 'help@payunite.co.uk' }, to: [{ email }],
-      subject: 'Your invite to the PayUnite beta',
-      ...inviteEmail(String(fields.label?.stringValue || '').trim().slice(0, 30), code),
-    }),
+  const sent = await brevo(env, {
+    replyTo: { email: 'help@payunite.co.uk' }, to: [{ email }],
+    subject: 'Your invite to the PayUnite beta',
+    ...inviteEmail(String(fields.label?.stringValue || '').trim().slice(0, 30), code),
   });
   return sent.ok ? reply(200) : reply(502, 'send');
 }
 
 export default {
   async fetch(request, env) {
-    if (new URL(request.url).pathname === '/api/send-invite') return sendInvite(request, env);
+    const { pathname } = new URL(request.url);
+    if (pathname === '/api/send-invite') return sendInvite(request, env);
+    if (pathname === '/api/feedback') return sendFeedback(request, env);
     return env.ASSETS.fetch(request);
   },
 };

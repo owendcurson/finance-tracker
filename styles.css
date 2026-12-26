@@ -3124,3 +3124,9 @@ body:has(#planner-screen[style*="block"]) #help-fab { display: none; }
 #signup-gate { display: none; }
 .auth-card:has(#tab-signup.active):not(.invite-ok) #signup-gate { display: block; }
 .auth-card:has(#tab-signup.active):not(.invite-ok) :is(.auth-social-btn, .auth-divider, #form-signup) { display: none; }
+
+/* Help form: signed-in users send feedback, so no name or email boxes. */
+.hcf-member { display: none; }
+#help-modal.member div.hcf-member { display: block; }
+#help-modal.member p.hcf-member { display: block; font-size: 0.78rem; color: var(--text-secondary); margin: 0 0 12px; }
+#help-modal.member .contact-field:has(#hcf-name, #hcf-email) { display: none; }

@@ -1,6 +1,6 @@
 import { state } from './state.js';
 import { $, toast } from './utils.js';
-import { CONTACT_ENDPOINT } from './constants.js';
+import { CONTACT_ENDPOINT, APP_VERSION } from './constants.js';
 
 export function openPrivacy() {
   const p = $('privacy-panel'); if (!p) return;
@@ -122,6 +122,7 @@ window._closePrivacy = closePrivacy;
 export function openHelpModal() {
   const modal = $('help-modal'); if (!modal) return;
   modal.style.display = 'block';
+  modal.classList.toggle('member', !!state.currentUser?.getIdToken);
   if (state.currentUser) {
     const n = $('hcf-name'), e = $('hcf-email');
     if (n && !n.value) n.value = state.currentUser.displayName || '';
@@ -141,20 +142,28 @@ export function openHelpModal() {
     if (errEl) errEl.style.display = 'none';
     if (succEl) succEl.style.display = 'none';
     if (!checkRateLimit()) { if(errEl){errEl.textContent="Too many messages. Try again in an hour.";errEl.style.display='block';} return; }
-    if (!name || name.length < 2) { if(errEl){errEl.textContent='Please enter your name.';errEl.style.display='block';} return; }
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { if(errEl){errEl.textContent='Please enter a valid email.';errEl.style.display='block';} return; }
+    const member = $('help-modal').classList.contains('member');
+    if (!member && (!name || name.length < 2)) { if(errEl){errEl.textContent='Please enter your name.';errEl.style.display='block';} return; }
+    if (!member && (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))) { if(errEl){errEl.textContent='Please enter a valid email.';errEl.style.display='block';} return; }
     if (!message || message.length < 10) { if(errEl){errEl.textContent='Message must be at least 10 characters.';errEl.style.display='block';} return; }
     if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
     try {
-      const res = await fetch(CONTACT_ENDPOINT, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify({ name, email, message }),
-      });
-      if (res.ok) {
+      let res = member ? await sendFeedback($('hcf-kind').value, message) : null;
+      const confirmed = res?.ok && (await res.json()).confirmed;
+      // If our own sender isn't available, the contact service still gets it to us.
+      if (!res || (!res.ok && res.status !== 429)) {
+        res = await fetch(CONTACT_ENDPOINT, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ name, email, message }),
+        });
+      }
+      if (res.status === 429) {
+        if (errEl) { errEl.textContent = 'Too many messages. Try again in a few minutes.'; errEl.style.display = 'block'; }
+      } else if (res.ok) {
         incrementRateLimit();
         form.reset();
-        if (succEl) { succEl.textContent = 'Message sent. Thanks!'; succEl.style.display = 'block'; }
-        setTimeout(() => closeHelpModal(), 2000);
+        if (succEl) { succEl.textContent = confirmed ? 'Sent. We\'ve emailed you a confirmation.' : 'Message sent. Thanks!'; succEl.style.display = 'block'; }
+        setTimeout(() => closeHelpModal(), 3000);
       } else {
         if (errEl) { errEl.textContent = 'Something went wrong. Please try again.'; errEl.style.display = 'block'; }
       }
@@ -164,6 +173,16 @@ export function openHelpModal() {
       if (btn) { btn.disabled = false; btn.innerHTML = '<i class="ti ti-send"></i> Send message'; }
     }
   });
+}
+
+/** @returns {Promise<Response|null>} null if our server can't be reached */
+async function sendFeedback(kind, message) {
+  try {
+    return await fetch('/api/feedback', {
+      method: 'POST', body: JSON.stringify({ kind, message, page: location.pathname, version: APP_VERSION }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await state.currentUser.getIdToken()}` },
+    });
+  } catch (e) { return null; }
 }
 
 export function closeHelpModal() {
