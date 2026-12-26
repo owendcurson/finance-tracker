@@ -31,7 +31,10 @@ const TITLES = {
   '/settings':                'Settings - PayUnite',
   '/settings/privacy':        'Privacy - PayUnite',
   '/settings/security':       'Security - PayUnite',
+  '/settings/invites':        'Beta invites - PayUnite',
+  '/settings/appearance':     'Appearance - PayUnite',
   '/savings':                 'Savings Goals - PayUnite',
+  '/savings/plan':            'Savings Planner - PayUnite',
   '/insights':                'Insights - PayUnite',
   '/achievements':            'Achievements - PayUnite',
   '/salary-calculator':       'Salary Calculator - PayUnite',
@@ -47,7 +50,7 @@ const TITLES = {
 const PROTECTED = new Set([
   '/dashboard', '/new-month', '/new-month/adjustments', '/new-month/pots',
   '/edit-month', '/edit-month/adjustments', '/edit-month/pots',
-  '/history', '/tools', '/payslips/upload', '/payslips/review', '/settings', '/settings/privacy', '/settings/security', '/savings',
+  '/history', '/tools', '/payslips/upload', '/payslips/review', '/settings', '/settings/privacy', '/settings/security', '/settings/invites', '/settings/appearance', '/savings',
   '/insights', '/achievements', '/salary-calculator',
   '/tax-year', '/budget', '/cost-of-living', '/benefits',
 ]);
@@ -111,18 +114,28 @@ async function _render(path, { silent = false } = {}) {
   }
 
   // Screens that other modules don't know to close.
-  ['history-screen', 'tools-screen', 'salary-screen', 'payslip-screen', 'savings-screen', 'security-screen'].forEach(id => {
+  ['history-screen', 'tools-screen', 'salary-screen', 'payslip-screen', 'savings-screen', 'security-screen', 'planner-screen', 'appearance-screen', 'invites-screen'].forEach(id => {
     const el = document.getElementById(id); if (el) el.style.display = 'none';
   });
 
   if (state.unlocked) import('./savings-ui.js').then(m => m.closeSheet());
+
+  // The planner conversation is not kept once you leave it.
+  if (!path.startsWith('/savings/plan') && state.unlocked) import('./planner-ui.js').then(m => m.resetChat());
 
   // Anything read from a payslip is forgotten on leaving those screens.
   if (!path.startsWith('/payslips/') && state.unlocked) import('./payslip-ui.js').then(m => m.leave());
 
   switch (path) {
     case '/dashboard':
-      (await import('./dashboard.js')).showDashboard();
+      await (await import('./dashboard.js')).showDashboard();
+      (await import('./planner-ui.js')).renderUpcoming();
+      (await import('./themes-ui.js')).renderSeason();
+      (await import('./themes-ui.js')).firstVisitNotice();
+      break;
+    case '/savings/plan':
+      _showScreen('planner-screen', true);
+      (await import('./planner-ui.js')).showPlanner();
       break;
     case '/new-month':
       (await import('./tracker.js')).showTracker();
@@ -197,6 +210,14 @@ async function _render(path, { silent = false } = {}) {
     case '/settings':
       window._renderSettings?.();
       break;
+    case '/settings/appearance':
+      _showScreen('appearance-screen', true);
+      (await import('./themes-ui.js')).showAppearance();
+      break;
+    case '/settings/invites':
+      _showScreen('invites-screen', true);
+      (await import('./invites-ui.js')).showInvites();
+      break;
     case '/settings/security':
       _showScreen('security-screen', true);
       (await import('./security-ui.js')).showSecurity();
@@ -223,7 +244,10 @@ async function _render(path, { silent = false } = {}) {
       (await import('./legal.js')).showTerms();
       break;
     default:
-      if (path.startsWith('/savings/')) {
+      if (path.startsWith('/savings/plan/')) {
+        _showScreen('planner-screen', true);
+        (await import('./planner-ui.js')).showPlan(path.slice('/savings/plan/'.length));
+      } else if (path.startsWith('/savings/')) {
         _showScreen('savings-screen', true);
         (await import('./savings-ui.js')).showGoal(path.slice('/savings/'.length));
       } else if (path.startsWith('/history/')) {

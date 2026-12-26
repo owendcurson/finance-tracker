@@ -6,6 +6,7 @@ import { taxYearStart, inTaxYear, getPD, movedReason } from './payday.js';
 import { cTax } from './tax.js';
 import { fdl } from './utils.js';
 import { addInboxItem } from './inbox.js';
+import { plannerInsights } from './planner-data.js';
 import { likelyCauses, payslipTotals } from './payslip.js';
 
 function subsGroupAccounts() { const g=ACCOUNT_GROUPS.find(x=>x[0]==='Subscriptions'); return g?g[1]:[]; }
@@ -15,7 +16,7 @@ function monthSavings(h) {
 }
 
 export function generateInsights() {
-  const out = [];
+  const out = plannerInsights();
   if (state.financeHistory.length < 2) return out;
   const sorted = state.financeHistory.slice().sort((a,b)=>new Date(a.year,a.month)-new Date(b.year,b.month));
   const newest=sorted[sorted.length-1], oldest=sorted[0];

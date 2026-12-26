@@ -1,0 +1,134 @@
+/**
+ * modules/invites-ui.js
+ * The invite code screen for new people, and the administrator's list.
+ */
+
+import { $, esc, toast, sanitise } from './utils.js';
+import * as store from './secure-store.js';
+import * as I from './invites.js';
+
+const when = t => (t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const link = code => new URL('?invite=' + encodeURIComponent(code), document.baseURI).href;
+
+// ── The gate ─────────────────────────────────────────────────────────────────
+function screen(body) {
+  let ov = $('vault-overlay');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'vault-overlay';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-modal', 'true');
+    document.body.appendChild(ov);
+  }
+  ov.innerHTML = `<div class="vault-wrap"><div class="auth-card">
+    <div class="vault-brand"><span>Pay<em>Unite</em></span></div>${body}
+    <div class="auth-error vault-error" role="alert"></div>
+    <button type="button" class="vault-link" data-act="signout">Sign out</button></div></div>`;
+  ov.querySelector('[data-act="signout"]').addEventListener('click', () => window._confirmSignOut());
+  return ov;
+}
+
+/**
+ * Resolves once this account is allowed in. Never resolves for a blocked one.
+ * @param {string} uid
+ */
+export async function requireInvite(uid) {
+  let access;
+  try { access = I.decideAccess(await store.accessFacts(uid)); }
+  catch (e) { return; } // offline, or the beta rules aren't published: the database still decides
+  if (access === 'in') return;
+  if (access === 'off') {
+    screen('<div class="auth-card-title">Access turned off</div><div class="auth-card-sub">Your access to the PayUnite beta has been turned off. Email help@payunite.co.uk if you think this is a mistake.</div>');
+    return new Promise(() => {});
+  }
+  const ov = screen(`<div class="auth-card-title">PayUnite is in beta</div>
+    <div class="auth-card-sub">It's invite only for now. Enter the code you were given.</div>
+    <form id="invite-form"><input class="auth-input" id="invite-code" name="invite" autocapitalize="characters" spellcheck="false" placeholder="PAY-XXXX-XXXX" aria-label="Invite code">
+    <button class="auth-submit">Join the beta</button></form>`);
+  const input = ov.querySelector('#invite-code');
+  input.value = sessionStorage.getItem('pu_invite') || '';
+  input.focus();
+  await new Promise(resolve => {
+    ov.querySelector('#invite-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const error = ov.querySelector('.vault-error'), button = ov.querySelector('.auth-submit');
+      const code = I.normalise(input.value);
+      error.style.display = 'none';
+      if (!code) return;
+      button.disabled = true;
+      try {
+        await store.redeemInvite(uid, code);
+        sessionStorage.removeItem('pu_invite');
+        resolve();
+      } catch (err) {
+        button.disabled = false;
+        error.textContent = err?.message === 'invite-invalid' || err?.code === 'permission-denied'
+          ? 'That code isn\'t valid or has already been used.' : 'Could not check the code. Check your connection and try again.';
+        error.style.display = 'block';
+      }
+    });
+  });
+  ov.remove();
+}
+
+/** Keeps a code from a shared link until the person has signed in. */
+export function rememberLinkCode() {
+  const code = new URLSearchParams(location.search).get('invite');
+  if (!code) return;
+  sessionStorage.setItem('pu_invite', I.normalise(code).slice(0, 32));
+  history.replaceState(history.state, '', location.pathname);
+}
+
+// ── Administrator ────────────────────────────────────────────────────────────
+/** Shows the Settings card only to the administrator. */
+export async function showAdminEntry(uid) {
+  const card = $('invites-card');
+  if (card) card.style.display = (await store.isAdmin(uid)) ? '' : 'none';
+}
+
+export async function showInvites() {
+  const root = $('invites-content');
+  if (!root) return;
+  root.innerHTML = '<h1 class="screen-title">Beta invites</h1><div class="skeleton ps-skel"></div>';
+  let list;
+  try { list = await store.listInvites(); }
+  catch (e) { root.innerHTML = '<h1 class="screen-title">Beta invites</h1><p class="ps-small">Only the administrator can see this.</p>'; return; }
+  const state = x => (!x.usedBy ? 'Not used yet' : x.active === false ? 'Turned off' : `Joined ${when(x.usedAt)}`);
+  root.innerHTML = `<h1 class="screen-title">Beta invites</h1>
+    <div class="card"><h2>New invite</h2><form id="invite-new">
+      <div class="field"><label for="invite-for">Who is it for?</label><input id="invite-for" class="input-field" maxlength="30" placeholder="First name is enough"></div>
+      <div class="field"><label for="invite-own">Your own code (optional)</label><input id="invite-own" class="input-field" maxlength="32" autocapitalize="characters" placeholder="Leave empty for a random one"></div>
+      <p class="sv-error" id="invite-error" role="alert"></p><button class="btn btn-primary ps-wide">Create invite</button></form>
+      <p class="ps-small">Each code works once. Random codes are safer than ones you make up.</p></div>
+    <div class="card"><h2>Invites</h2>${list.length ? `<ul class="sv-adj">${list.map(x => `<li data-code="${esc(x.code)}" data-user="${esc(x.usedBy || '')}">
+      <span><strong>${esc(x.label || 'Unnamed')}</strong> · <code>${esc(x.code)}</code><br><small>${state(x)}</small></span>
+      <span class="sv-adj-btns">${!x.usedBy
+    ? '<button type="button" class="btn btn-sm btn-outline" data-act="copy">Copy link</button><button type="button" class="btn btn-sm btn-outline" data-act="delete">Delete</button>'
+    : `<button type="button" class="btn btn-sm btn-outline" data-act="${x.active === false ? 'on' : 'off'}">${x.active === false ? 'Turn back on' : 'Turn off access'}</button>`}</span></li>`).join('')}</ul>` : '<p class="ps-small">No invites yet.</p>'}</div>`;
+
+  $('invite-new').addEventListener('submit', async e => {
+    e.preventDefault();
+    const label = sanitise($('invite-for').value).slice(0, 30), own = I.normalise($('invite-own').value);
+    const code = own || I.randomCode();
+    const problem = !label ? 'Say who it is for.' : own ? I.codeProblem(own) : '';
+    if (problem) { $('invite-error').textContent = problem; return; }
+    try { await store.createInvite(code, label); }
+    catch (err) { $('invite-error').textContent = err?.message === 'invite-exists' ? 'That code already exists.' : 'Could not create it. Check your connection.'; return; }
+    toast(`Invite ${code} created`);
+    showInvites();
+  });
+  root.onclick = async e => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (!act) return;
+    const row = e.target.closest('[data-code]'), code = row.dataset.code, user = row.dataset.user;
+    try {
+      if (act === 'copy') {
+        await navigator.clipboard.writeText(`You're invited to the PayUnite beta: ${link(code)} (code ${code})`);
+        return toast('Invite copied');
+      }
+      if (act === 'delete') { if (!confirm('Delete this unused invite?')) return; await store.deleteInvite(code); }
+      else { if (act === 'off' && !confirm('Turn off this person\'s access?')) return; await store.setMemberActive(user, act === 'on'); }
+      showInvites();
+    } catch (err) { toast('That didn\'t work. Check your connection.'); }
+  };
+}
