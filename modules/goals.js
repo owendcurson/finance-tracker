@@ -10,6 +10,7 @@ import { $, fmt, esc } from './utils.js';
 import * as store from './secure-store.js';
 import { getPD, getNextPD } from './payday.js';
 import * as S from './savings.js';
+import { payments, gbp, shortDate } from './planner.js';
 
 export function goalSlug(potName) {
   return 'sg_' + (potName || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'unnamed';
@@ -19,6 +20,21 @@ const defaults = index => ({ now: Date.now(), index, key: Date.now().toString(36
 
 /** The confirmed balance of a goal today. */
 export const goalBalance = g => S.balanceAt(g, state.financeHistory, S.iso(new Date()));
+
+/** Payments from planned costs still to come out of a goal, soonest first. */
+export function plannedOut(goalId) {
+  return (store.readPrivate('planner')?.expenses || []).filter(e => e.status === 'upcoming' && e.fundingGoalId === goalId)
+    .flatMap(payments).map(p => ({ date: p.date, amount: p.amount, label: p.name }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** One line saying what's due out of a goal, or ''. */
+export function plannedOutLine(goalId) {
+  const list = plannedOut(goalId);
+  if (!list.length) return '';
+  const total = list.reduce((s, p) => s + p.amount, 0);
+  return `<div class="pl-out"><i class="ti ti-calendar-minus"></i> ${gbp(total)} planned to come out. Next: ${gbp(list[0].amount)} on ${shortDate(list[0].date)} (${esc(list[0].label)}).</div>`;
+}
 
 /** Gives goals saved by earlier versions the fields they are missing. */
 export function prepareGoals() {
@@ -208,6 +224,7 @@ export function renderSavingsGoals() {
           ? `<span style="color:#f59e0b">Projected: ${fmt(projectedSaved)}</span>`
           : `<span>${fmt(remaining)} remaining</span>`}
       </div>
+      ${plannedOutLine(g.id)}
       <div class="goal-meta-row">
         ${monthly > 0 ? `<span>Contributing ${fmt(monthly)}/month</span>` : ''}
         ${needed !== null && monthly > 0 ? `<span>Need ${fmt(needed)}/month</span>` : ''}

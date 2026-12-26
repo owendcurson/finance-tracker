@@ -9,7 +9,7 @@ import { $, fmt, esc, toast, sanitise } from './utils.js';
 import { getPD } from './payday.js';
 import * as store from './secure-store.js';
 import * as S from './savings.js';
-import { saveGoal, removeGoal } from './goals.js';
+import { saveGoal, removeGoal, plannedOut, plannedOutLine } from './goals.js';
 import { loadChartJS } from './charts.js';
 import { addInboxItem } from './inbox.js';
 
@@ -39,8 +39,10 @@ const signed = n => (n < 0 ? '−' : '+') + fmt(n);
 const TYPE_LABEL = { payday: 'Payday', deposit: 'Deposit', withdrawal: 'Withdrawal', 'transfer-in': 'Transfer in', 'transfer-out': 'Transfer out' };
 
 const persist = g => saveGoal(g.potName, g);
-const project = (g, amount = monthly(g), extra = {}) => S.projection(g, state.financeHistory, {
-  today: today(), monthly: amount, payDate,
+const tomorrow = () => S.iso(new Date(Date.now() + 86400000));
+const withPlanned = g => ({ ...g, transactions: [...(g.transactions || []), ...plannedOut(g.id).map((p, i) => ({ id: 'cost_' + i, type: 'withdrawal', amount: p.amount, date: p.date > today() ? p.date : tomorrow(), createdAt: Date.now(), note: p.label }))] });
+const project = (g, amount = monthly(g), extra = {}) => S.projection(withPlanned(g), state.financeHistory, {
+  today: today(), monthly: amount, payDate, until: plannedOut(g.id).map(p => p.date).pop() || '',
   extra: waiting().filter(a => a.goalId === g.id && a.mode === 'one-off').reduce((s, a) => s + a.amount, 0), ...extra,
 });
 
@@ -160,7 +162,11 @@ export function showOverview() {
   const total = active.reduce((s, g) => s + balance(g), 0);
   const card = g => {
     const saved = balance(g), target = Number(g.targetAmount), [key, label] = status(g);
-    const amount = monthly(g), next = S.round(Math.min(target, saved + (g.paused ? 0 : amount)));
+    const amount = monthly(g);
+    const now = new Date(), thisPay = payDate(now.getFullYear(), now.getMonth());
+    const nextPay = thisPay > today() ? thisPay : payDate(now.getFullYear(), now.getMonth() + 1);
+    const leaving = plannedOut(g.id).filter(p => p.date <= nextPay).reduce((s, p) => s + p.amount, 0);
+    const next = S.round(Math.max(0, Math.min(target, saved + (g.paused ? 0 : amount) - leaving)));
     return `<div class="goal-card sv-card" data-id="${esc(g.id)}" draggable="true" style="--goal:${esc(g.colour)}">
       <button type="button" class="sv-open" data-act="open" aria-label="Open ${esc(name(g))}">
         ${ring(saved / target * 100, g.colour, g.icon)}
@@ -169,6 +175,7 @@ export function showOverview() {
           <span class="sv-figs"><span style="color:#34d399">Confirmed: ${fmt(saved)}</span><span style="color:#f59e0b">Projected: ${fmt(next)}</span></span>
           <span class="ps-small">of ${fmt(target)}${amount ? ` · ${fmt(amount)}/month` : ''}</span></span>
       </button>
+      ${plannedOutLine(g.id)}
       ${miniChart(g)}
       <div class="sv-actions">
         <button type="button" class="btn btn-outline" data-act="add" aria-label="Add money to ${esc(name(g))}">Add money</button>
@@ -305,6 +312,10 @@ export function showGoal(key) {
       ${tile('Needed per month', monthsLeft && saved < target ? fmt((target - saved) / monthsLeft) : '–')}
       ${tile('Projected completion', reached ? shortDate(reached) : 'Not yet')}
     </div>
+    ${plannedOut(g.id).length ? `<div class="card"><h2>Planned money out</h2>
+      <p class="ps-small">Not taken yet. The orange line on the chart allows for it.</p>
+      <ul class="sv-time">${plannedOut(g.id).map(p => `<li class="pl-due"><span class="sv-badge sv-withdrawal">Planned</span><span class="sv-when">${shortDate(p.date)}<br>${esc(p.label)}</span><strong style="color:#f59e0b">−${fmt(p.amount)}</strong></li>`).join('')}</ul>
+      <button type="button" class="btn btn-outline ps-wide" onclick="window._go('/savings/plan')">Open the Savings Planner</button></div>` : ''}
     <div class="card"><h2>What if?</h2>
       <label class="ps-small" for="sv-slider">Monthly contribution: <strong id="sv-what">${fmt(amount)}</strong> · reached <strong id="sv-when">${reached ? shortDate(reached) : 'not yet'}</strong></label>
       <input type="range" id="sv-slider" min="0" max="${Math.max(500, Math.ceil(amount * 2.5 / 50) * 50)}" step="5" value="${amount}" aria-label="Monthly contribution">
@@ -381,6 +392,8 @@ function drawGoal(g, amount) {
   options.events = ['mousemove', 'mouseout', 'click', 'touchstart', 'touchmove'];
   const describe = x => {
     const date = fromNum(x), day = days.find(d => d.date === date);
+    const due = plannedOut(g.id).filter(p => p.date === date && date > today()).map(p => `Planned: ${p.label} −${fmt(p.amount)}`);
+    if (due.length) return due;
     return day ? day.events.map(e => `${TYPE_LABEL[e.type]} ${signed(e.delta)}${e.note ? ' – ' + e.note : ''}`) : [];
   };
   options.plugins = {
