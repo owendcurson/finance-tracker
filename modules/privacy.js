@@ -141,8 +141,9 @@ export function openHelpModal() {
     const btn     = $('hcf-submit');
     if (errEl) errEl.style.display = 'none';
     if (succEl) succEl.style.display = 'none';
-    if (!checkRateLimit()) { if(errEl){errEl.textContent="Too many messages. Try again in an hour.";errEl.style.display='block';} return; }
+    // Signed-in feedback is limited by our server; this limit is for the public form.
     const member = $('help-modal').classList.contains('member');
+    if (!member && !checkRateLimit()) { if(errEl){errEl.textContent="Too many messages. Try again in an hour.";errEl.style.display='block';} return; }
     if (!member && (!name || name.length < 2)) { if(errEl){errEl.textContent='Please enter your name.';errEl.style.display='block';} return; }
     if (!member && (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))) { if(errEl){errEl.textContent='Please enter a valid email.';errEl.style.display='block';} return; }
     if (!message || message.length < 10) { if(errEl){errEl.textContent='Message must be at least 10 characters.';errEl.style.display='block';} return; }
@@ -160,7 +161,7 @@ export function openHelpModal() {
       if (res.status === 429) {
         if (errEl) { errEl.textContent = 'Too many messages. Try again in a few minutes.'; errEl.style.display = 'block'; }
       } else if (res.ok) {
-        incrementRateLimit();
+        if (!member) incrementRateLimit();
         form.reset();
         if (succEl) { succEl.textContent = (confirmed ? 'Sent. We\'ve emailed you a confirmation.' : 'Message sent. Thanks!') + (ticket ? ` Ticket ${ticket}.` : ''); succEl.style.display = 'block'; }
         setTimeout(() => closeHelpModal(), 3000);
