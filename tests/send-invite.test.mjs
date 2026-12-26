@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 globalThis.atob ??= s => Buffer.from(s, 'base64').toString('binary');
 const source = readFileSync(new URL('../worker/index.js', import.meta.url));
-const { sendInvite } = await import('data:text/javascript;base64,' + source.toString('base64'));
+const { sendInvite, inviteEmail, isNewYear } = await import('data:text/javascript;base64,' + source.toString('base64'));
 if (!globalThis.Response) {
   globalThis.Response = class { constructor(body, init) { this.body = body; this.status = init.status; } };
 }
@@ -46,4 +46,19 @@ test('nobody else can send anything', async () => {
     assert.equal(result.status, status);
     assert.equal(result.mail.length, 0);
   }
+});
+
+test('the email greets by name, safely', () => {
+  const mail = inviteEmail('<b>Jo</b>', 'PAY-ABCD-EFGH');
+  assert.match(mail.textContent, /^Hi <b>Jo<\/b>,/);
+  assert.ok(!mail.htmlContent.includes('<b>Jo'));
+  assert.match(mail.htmlContent, /Thanks,<br>The PayUnite Team/);
+  assert.match(inviteEmail('', 'PAY-ABCD-EFGH').textContent, /^Hi,/);
+});
+
+test('the New Year banner runs to 2 January, then stops', () => {
+  assert.equal(isNewYear(new Date('2027-01-02T23:00:00Z')), true);
+  assert.equal(isNewYear(new Date('2027-01-03T00:00:00Z')), false);
+  assert.match(inviteEmail('Jo', 'PAY-ABCD-EFGH', new Date('2026-12-31T12:00:00Z')).htmlContent, /email-banner-nye\.png/);
+  assert.match(inviteEmail('Jo', 'PAY-ABCD-EFGH', new Date('2027-02-01T12:00:00Z')).htmlContent, /email-banner\.png/);
 });
