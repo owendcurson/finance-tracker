@@ -1,6 +1,7 @@
 import { state } from './state.js';
 import { $, esc } from './utils.js';
 import { readPrivate, writePrivate } from './secure-store.js';
+import { budgetFromPots } from './recommend.js';
 
 const fmt = v => '£' + Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -75,7 +76,9 @@ function render() {
   const recentMonths = state.financeHistory.slice(0, 3).map(h => MONTHS[h.month] + ' ' + h.year);
   const actHeaders = recentMonths.map(m => `<th style="text-align:right;font-size:0.8rem;color:var(--text-secondary)">${m}</th>`).join('');
 
+  const fromPots = budgetFromPots(state.financeHistory[0], plan);
   el.innerHTML = `
+    ${fromPots.length ? `<button class="btn btn-outline ps-wide" onclick="window._budgetFill()"><i class="ti ti-wand"></i> Add ${fromPots.length} from my ${esc(state.financeHistory[0].label)} pots</button>` : ''}
     <div class="card" style="margin-bottom:12px">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
         <div>
@@ -168,4 +171,9 @@ window._budgetUpdateTarget = (i, val) => {
   const plan = loadPlan();
   if (plan[i]) plan[i].target = parseFloat(val) || 0;
   savePlan(plan);
+};
+window._budgetFill = () => {
+  const plan = loadPlan();
+  savePlan([...plan, ...budgetFromPots(state.financeHistory[0], plan)]);
+  render();
 };
