@@ -68,7 +68,9 @@ function hideLoading() {
 
 function showAuthScreen() {
   hideLoading();
-  const a = $('auth-screen'); if (a) a.style.display = 'block';
+  // The legal pages are public, so the front page mustn't cover them.
+  const legal = /\/(privacy-policy|terms)\/?$/.test(location.pathname);
+  const a = $('auth-screen'); if (a) a.style.display = legal ? 'none' : 'block';
   const c = $('app-container'); if (c) c.style.display = 'none';
   const ov = $('auth-overlay'); if (ov) ov.style.display = 'none';
   import('./splash.js').then(m => m.resumeSplash?.());
