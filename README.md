@@ -14,6 +14,7 @@ Your financial data is encrypted in your browser before it is stored. The develo
 
 ## Features
 
+- **Savings Planner** — check whether upcoming costs are covered, compare up to three plans and apply one, all calculated on your device
 - **Security** — password manager support, optional passkey unlock (WebAuthn PRF), privacy mode, auto-lock, signed-in devices, data download and account deletion
 - **Savings goals** — daily balance charts, add, withdraw or move money at any time, and a review step before next month's pots change
 - **Payslip upload** — read on your device; only financial figures are saved, encrypted. Photos and scans use in-browser OCR and need checking

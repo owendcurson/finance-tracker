@@ -32,6 +32,7 @@ const TITLES = {
   '/settings/privacy':        'Privacy - PayUnite',
   '/settings/security':       'Security - PayUnite',
   '/savings':                 'Savings Goals - PayUnite',
+  '/savings/plan':            'Savings Planner - PayUnite',
   '/insights':                'Insights - PayUnite',
   '/achievements':            'Achievements - PayUnite',
   '/salary-calculator':       'Salary Calculator - PayUnite',
@@ -111,7 +112,7 @@ async function _render(path, { silent = false } = {}) {
   }
 
   // Screens that other modules don't know to close.
-  ['history-screen', 'tools-screen', 'salary-screen', 'payslip-screen', 'savings-screen', 'security-screen'].forEach(id => {
+  ['history-screen', 'tools-screen', 'salary-screen', 'payslip-screen', 'savings-screen', 'security-screen', 'planner-screen'].forEach(id => {
     const el = document.getElementById(id); if (el) el.style.display = 'none';
   });
 
@@ -122,7 +123,12 @@ async function _render(path, { silent = false } = {}) {
 
   switch (path) {
     case '/dashboard':
-      (await import('./dashboard.js')).showDashboard();
+      await (await import('./dashboard.js')).showDashboard();
+      (await import('./planner-ui.js')).renderUpcoming();
+      break;
+    case '/savings/plan':
+      _showScreen('planner-screen', true);
+      (await import('./planner-ui.js')).showPlanner();
       break;
     case '/new-month':
       (await import('./tracker.js')).showTracker();
@@ -223,7 +229,10 @@ async function _render(path, { silent = false } = {}) {
       (await import('./legal.js')).showTerms();
       break;
     default:
-      if (path.startsWith('/savings/')) {
+      if (path.startsWith('/savings/plan/')) {
+        _showScreen('planner-screen', true);
+        (await import('./planner-ui.js')).showPlan(path.slice('/savings/plan/'.length));
+      } else if (path.startsWith('/savings/')) {
         _showScreen('savings-screen', true);
         (await import('./savings-ui.js')).showGoal(path.slice('/savings/'.length));
       } else if (path.startsWith('/history/')) {

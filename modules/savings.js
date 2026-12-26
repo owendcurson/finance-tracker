@@ -122,7 +122,9 @@ export function linked(goals, goalId, txId) {
 
 // ── Monthly amounts and pot changes ──────────────────────────────────────────
 /** An adjustment is pending until a saved month has used it. */
-export const pending = (list, history) => (list || []).filter(a => !a.appliedToMonthId || !history.some(h => h.id === a.appliedToMonthId));
+export const pending = (list, history) => (list || []).filter(a => (!a.appliedToMonthId || !history.some(h => h.id === a.appliedToMonthId))
+  // A later step of a plan waits for the month before it to exist.
+  && (!a.afterMonthId || history.some(h => h.id === a.afterMonthId)));
 
 /** A month's pots without that month's one-off changes. */
 export function regularPots(entry) {
@@ -153,7 +155,7 @@ export function applyAdjustments(pots, adjustments, goals) {
   });
   const totals = {};
   adjustments.forEach(a => {
-    const name = goals[a.goalId]?.potName;
+    const name = a.potName || goals[a.goalId]?.potName;
     if (name) totals[name] = round((totals[name] || 0) + a.amount);
   });
   const problems = [];

@@ -56,7 +56,7 @@ function status(g) {
 }
 
 // ── Sheets, toasts, celebration ──────────────────────────────────────────────
-function openSheet(title, body) {
+export function openSheet(title, body) {
   closeSheet();
   const wrap = document.createElement('div');
   wrap.id = 'sheet';
@@ -76,7 +76,7 @@ export function closeSheet() {
   el._opener?.focus?.();
 }
 
-function undoToast(message, undo) {
+export function undoToast(message, undo) {
   $('undo-toast')?.remove();
   const el = document.createElement('div');
   el.id = 'undo-toast';
@@ -178,6 +178,7 @@ export function showOverview() {
       </div></div>`;
   };
   root.innerHTML = `<h1 class="screen-title">Savings Goals</h1>${banner()}
+    <button type="button" class="btn btn-outline ps-wide" onclick="window._go('/savings/plan')"><i class="ti ti-map"></i> Plan for a cost</button>
     <div class="card"><div class="ps-small">Total saved</div><div class="sv-total">${fmt(total)}</div>
       <div class="sv-chart sv-chart-sm"><div class="skeleton ps-skel" id="sv-skel"></div><canvas id="sv-all" role="img" aria-label="Savings across all goals over the last twelve months, now ${fmt(total)}"></canvas></div></div>
     <div id="sv-list">${active.map(card).join('')}</div>
@@ -313,10 +314,12 @@ export function showGoal(key) {
       <button type="button" class="btn btn-outline" data-act="withdraw">Withdraw</button>
       <button type="button" class="btn btn-outline" data-act="move">Move to another goal</button>
       <button type="button" class="btn btn-outline" data-act="edit">Edit goal</button>
+      <button type="button" class="btn btn-outline" data-act="cost">Add a planned cost</button>
       <button type="button" class="btn btn-outline" data-act="pause">${g.paused ? 'Resume goal' : 'Pause goal'}</button>
       <button type="button" class="btn btn-outline" data-act="archive">${g.archived ? 'Restore goal' : 'Archive goal'}</button></div>
     <div class="card"><h2>Timeline</h2>
       ${(g.transactions || []).length ? '' : '<p class="ps-small">No transactions yet. Add money to see your progress.</p>'}
+      ${(g.planNotes || []).slice().reverse().map(n => `<p class="ps-small"><i class="ti ti-map"></i> ${esc(n.text)} · ${shortDate(n.date)}</p>`).join('')}
       <ul class="sv-time">${rows.map(e => `<li><button type="button" data-tx="${esc(e.id)}" ${e.type === 'payday' ? 'data-payday="' + e.monthId + '"' : ''} aria-label="${TYPE_LABEL[e.type]} of ${fmt(e.amount)} on ${shortDate(e.date)}">
         <span class="sv-badge sv-${e.type}">${TYPE_LABEL[e.type]}</span>
         <span class="sv-when">${shortDate(e.date)}${e.date > today() ? ' · projected' : ''}${e.linkedGoalId && goals()[e.linkedGoalId] ? ' · ' + (e.type === 'transfer-out' ? 'to ' : 'from ') + esc(name(goals()[e.linkedGoalId])) : ''}${e.note ? '<br>' + esc(e.note) : ''}</span>
@@ -339,6 +342,7 @@ function wireGoal(root, g) {
     else if (act === 'withdraw') movementSheet('withdrawal', { goalId: g.id });
     else if (act === 'move') movementSheet('move', { goalId: g.id });
     else if (act === 'edit') goalSheet(g);
+    else if (act === 'cost') import('./planner-ui.js').then(m => m.expenseSheet({ goalId: g.id }));
     else if (act === 'pause' || act === 'archive') {
       const undo = snapshot(), field = act === 'pause' ? 'paused' : 'archived';
       g[field] = !g[field];
@@ -458,6 +462,11 @@ function movementSheet(kind, { goalId }) {
     const from = kind === 'deposit' ? null : source(), to = moving ? goals()[$('sv-to').value] : kind === 'deposit' ? goals()[goalId] : null;
     const error = S.checkMovement({ from, to, amount, date }, state.financeHistory, today());
     if (error) { $('sv-error').textContent = error; return; }
+    if (from) {
+      const { leftUncovered } = await import('./planner-data.js');
+      const names = leftUncovered(from.id, amount);
+      if (names.length && !confirm(`This would leave ${names.join(' and ')} short. Carry on?`)) return;
+    }
     const undo = snapshot();
     const made = S.buildMovement({ kind, goalId: moving ? from.id : goalId, toId: to?.id, amount, date, note: sanitise($('sv-note').value).slice(0, 100) }, { now: Date.now(), id: newId });
     for (const { goalId: id, tx } of made) {
@@ -592,12 +601,14 @@ function goalSheet(g) {
 }
 
 // ── Reviewing pending changes ────────────────────────────────────────────────
+const potOf = a => a.potName || goals()[a.goalId]?.potName || '';
 const describeSource = a => {
+  if (a.planName) return `Plan: ${esc(a.planName)}`;
   const tx = goals()[a.goalId]?.transactions?.find(t => t.id === a.sourceTransactionId);
   return tx ? `${TYPE_LABEL[tx.type]} of ${fmt(tx.amount)} on ${shortDate(tx.date)}` : 'Changed monthly amount';
 };
-const adjustmentRows = items => items.map(a => `<li data-adj="${esc(a.id)}">
-  <span><strong>${esc(goals()[a.goalId]?.potName || '')}</strong> ${signed(a.amount)} · ${a.mode === 'ongoing' ? 'from now on' : 'next month only'}<br><small>${describeSource(a)}</small></span>
+const adjustmentRows = items => items.filter(a => a.amount).map(a => `<li data-adj="${esc(a.id)}">
+  <span><strong>${esc(potOf(a))}</strong> ${signed(a.amount)} · ${a.mode === 'ongoing' ? 'from now on' : 'next month only'}<br><small>${describeSource(a)}</small></span>
   <span class="sv-adj-btns"><button type="button" class="btn btn-sm btn-outline" data-adj-act="keep">Keep</button>
   <button type="button" class="btn btn-sm btn-outline" data-adj-act="edit">Edit amount</button>
   <button type="button" class="btn btn-sm btn-outline" data-adj-act="remove">Remove</button></span></li>`).join('');
@@ -670,21 +681,23 @@ export async function renderPotReview() {
 
 /** @returns {boolean} False while pending changes still need the user's tick */
 export function canSaveMonth() {
-  return !startingMonth() || !waiting().length || (reviewed && !!$('pot-ack')?.checked);
+  return !startingMonth() || !waiting().some(a => a.amount) || (reviewed && !!$('pot-ack')?.checked);
 }
 
 /** Marks the changes as used by a saved month and notes the one-off ones on it. */
 export function applyToEntry(entry) {
   if (!startingMonth()) return { entry, commit: async () => {} };
   const items = waiting();
-  const oneOffAdjustments = items.filter(a => a.mode === 'one-off').map(a => ({ potName: goals()[a.goalId]?.potName, delta: a.amount }));
+  const oneOffAdjustments = items.filter(a => a.mode === 'one-off').filter(a => a.amount).map(a => ({ potName: potOf(a), delta: a.amount }));
   return {
     entry: oneOffAdjustments.length ? { ...entry, oneOffAdjustments } : entry,
     commit: async () => {
       reviewed = false;
       if (!items.length) return;
       const ids = items.map(a => a.id);
-      await saveAdjustments(readAdjustments().map(a => ids.includes(a.id) ? { ...a, acknowledged: true, appliedToMonthId: entry.id } : a));
+      // A plan spread over several months queues its next step.
+      const next = items.filter(a => a.schedule?.length > 1).map(a => ({ ...a, id: newId(), amount: a.schedule[1], schedule: a.schedule.slice(1), acknowledged: false, appliedToMonthId: null, afterMonthId: entry.id }));
+      await saveAdjustments([...readAdjustments().map(a => ids.includes(a.id) ? { ...a, acknowledged: true, appliedToMonthId: entry.id } : a), ...next]);
     },
   };
 }

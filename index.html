@@ -349,6 +349,7 @@
   <!-- Dashboard screen -->
   <div id="dashboard-screen" class="screen">
     <div id="security-banner-wrap"><div id="security-banner"></div></div>
+    <div id="upcoming-costs"></div>
     <div id="dash-skeleton" class="container" style="display:none">
       <div style="margin-bottom:20px"><div class="skeleton skel-sm" style="width:200px;margin-bottom:8px"></div><div class="skeleton skel-sm" style="width:160px"></div></div>
       <div class="skel-overview"><div class="skeleton skel-md"></div><div class="skeleton skel-md"></div><div class="skeleton skel-md"></div><div class="skeleton skel-md"></div></div>
@@ -667,6 +668,11 @@
           <span class="tools-card-body"><span class="tools-card-label">Savings goals</span><span class="tools-card-desc">Track, add and move money</span></span>
           <i class="ti ti-chevron-right tools-card-arrow"></i>
         </button>
+        <button class="tools-card" onclick="window._go('/savings/plan')">
+          <span class="tools-card-icon"><i class="ti ti-map"></i></span>
+          <span class="tools-card-body"><span class="tools-card-label">Savings planner</span><span class="tools-card-desc">Can you cover what's coming up?</span></span>
+          <i class="ti ti-chevron-right tools-card-arrow"></i>
+        </button>
         <button class="tools-card" onclick="window._go('/budget')">
           <span class="tools-card-icon"><i class="ti ti-target"></i></span>
           <span class="tools-card-body"><span class="tools-card-label">Budget planner</span><span class="tools-card-desc">Set monthly spending targets</span></span>
@@ -721,6 +727,10 @@
 
   <div id="security-screen" class="screen">
     <div class="container" id="security-content"></div>
+  </div>
+
+  <div id="planner-screen" class="screen">
+    <div class="container" id="planner-content"></div>
   </div>
 
   <!-- Tax Year Summary screen -->
@@ -903,7 +913,7 @@
     <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-eye"></i> What the developer can see</h3><p class="privacy-p">Your account email and name, and rough usage only: how many records you have, which months they are for, and when they changed. Display settings are not encrypted either. Not your amounts.</p></div>
     <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-key"></i> If you lose your passphrase</h3><p class="privacy-p">Your recovery key lets you set a new one. A passkey still works on the device that has it. If you lose your passphrase, recovery key and every passkey, your data cannot be recovered by anyone. You can only erase it and start again.</p></div>
     <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-download"></i> Export and delete</h3><p class="privacy-p">In Settings, then Security, you can download everything as JSON and Excel, or delete your account and all its data permanently.</p></div>
-    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-alert-circle"></i> Limits</h3><p class="privacy-p">Encryption protects what is stored. It cannot protect against a changed copy of the app being served to you, or someone using your unlocked device. When you set a passphrase, five characters of its fingerprint are checked against a public list of breached passwords; the passphrase never leaves your device.</p></div>
+    <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-alert-circle"></i> Limits</h3><p class="privacy-p">Planning is calculated on your device. Encryption protects what is stored. It cannot protect against a changed copy of the app being served to you, or someone using your unlocked device. When you set a passphrase, five characters of its fingerprint are checked against a public list of breached passwords; the passphrase never leaves your device.</p></div>
     <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-server"></i> Where it's stored</h3><p class="privacy-p">All your data is stored in Google Firebase Firestore, in the <strong>eur3 multi-region (Europe)</strong>. Nothing is stored on our servers. We don't have any.</p></div>
     <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-ban"></i> What we never store</h3><p class="privacy-p" style="color:var(--green);font-weight:500">We never ask for, store, or have access to your bank login details, card numbers, account numbers, sort codes, or any banking credentials. This app does not connect to your bank.</p></div>
     <div class="privacy-section"><h3 class="privacy-h3"><i class="ti ti-user-check"></i> Your rights</h3><p class="privacy-p">You can download all your data at any time from Settings, then Security.</p><p class="privacy-p">You can delete your account and all associated data permanently at any time.</p>

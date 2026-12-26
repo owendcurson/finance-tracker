@@ -1,4 +1,4 @@
-var CACHE_NAME = 'payunite-v107';
+var CACHE_NAME = 'payunite-v108';
 var ASSETS = [
   './index.html',
   './404.html',
@@ -47,6 +47,9 @@ var ASSETS = [
   './modules/passkeys.js',
   './modules/recommend.js',
   './modules/tools.js',
+  './modules/planner.js',
+  './modules/planner-data.js',
+  './modules/planner-ui.js',
   './modules/savings-ui.js',
   './modules/onboarding.js',
   './modules/demo.js',
