@@ -3146,3 +3146,9 @@ body:has(#planner-screen[style*="block"]) #help-fab { display: none; }
 .tk-history li { display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tk-history small { color: var(--text-secondary); }
 .tk-history .tk-reply { border-left: 3px solid var(--primary); padding-left: 10px; }
+
+.site-footer { border-top: 1px solid rgba(255,255,255,0.1); padding: 24px 16px calc(100px + env(safe-area-inset-bottom, 0px)); /* clear of the help button */ text-align: center; }
+.site-footer nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; }
+.site-footer a { color: #c7cbff; font-size: 0.9rem; text-decoration: none; padding: 6px 0; }
+.site-footer a:hover, .site-footer a:focus-visible { text-decoration: underline; }
+.site-footer p { margin: 12px 0 0; font-size: 0.75rem; color: #8b93a7; }

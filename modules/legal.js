@@ -19,6 +19,7 @@ function renderPage(screenId, title, html) {
       <h1 style="font-size:1.3rem;font-weight:800;margin-bottom:4px">${title}</h1>
       <p style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:24px">Last updated: ${screenId === 'privacy-policy-screen' ? LAST_UPDATED_PRIVACY : LAST_UPDATED_TERMS}</p>
       ${html}
+      <p style="margin-top:28px"><a href="./" style="color:var(--primary)">Back to PayUnite</a></p>
     </div>
   `;
   window.scrollTo(0, 0);
