@@ -149,7 +149,7 @@ export function openHelpModal() {
     if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
     try {
       let res = member ? await sendFeedback($('hcf-kind').value, message) : null;
-      const confirmed = res?.ok && (await res.json()).confirmed;
+      const { confirmed, ticket } = res?.ok ? await res.json() : {};
       // If our own sender isn't available, the contact service still gets it to us.
       if (!res || (!res.ok && res.status !== 429)) {
         res = await fetch(CONTACT_ENDPOINT, {
@@ -162,7 +162,7 @@ export function openHelpModal() {
       } else if (res.ok) {
         incrementRateLimit();
         form.reset();
-        if (succEl) { succEl.textContent = confirmed ? 'Sent. We\'ve emailed you a confirmation.' : 'Message sent. Thanks!'; succEl.style.display = 'block'; }
+        if (succEl) { succEl.textContent = (confirmed ? 'Sent. We\'ve emailed you a confirmation.' : 'Message sent. Thanks!') + (ticket ? ` Ticket ${ticket}.` : ''); succEl.style.display = 'block'; }
         setTimeout(() => closeHelpModal(), 3000);
       } else {
         if (errEl) { errEl.textContent = 'Something went wrong. Please try again.'; errEl.style.display = 'block'; }

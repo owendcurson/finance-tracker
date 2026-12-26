@@ -62,6 +62,25 @@ service cloud.firestore {
       allow delete: if isAdmin() || (isOwner(userId) && resource.data.active == true);
     }
 
+    // Feedback tickets. Only administrators can read them, including their notes.
+    match /tickets/{ticketId} {
+      allow read: if isAdmin();
+      allow create: if canWrite(request.resource.data.uid)
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'email', 'kind', 'message', 'page', 'version', 'status', 'createdAt'])
+        && request.resource.data.status == 'open'
+        && request.resource.data.message.size() <= 2000;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'assignee', 'note', 'updatedAt']);
+      // People can remove their own (when deleting their account) without reading them.
+      allow delete: if (request.auth != null && (resource == null || resource.data.uid == request.auth.uid)) || isAdmin();
+    }
+
+    // Which tickets are yours, so account deletion can find them.
+    match /users/{userId}/tickets/{ticketId} {
+      allow read, delete: if isOwner(userId);
+      allow create: if canWrite(userId) && request.resource.data.keys().hasOnly(['createdAt']);
+    }
+
     // True once security/keys carries migratedAt.
     function migrated(userId) {
       let path = /databases/$(database)/documents/users/$(userId)/security/keys;

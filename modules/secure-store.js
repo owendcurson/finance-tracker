@@ -225,6 +225,23 @@ export async function setMemberActive(uid, active) {
   await setDoc(_memberRef(uid), { ...(snap.exists() ? snap.data() : {}), active });
 }
 
+// ── Feedback tickets ─────────────────────────────────────────────────────────
+// Readable by administrators only (firestore.rules).
+export async function listTickets() {
+  const snap = await getDocsFromServer(collection(db, 'tickets'));
+  const list = [];
+  snap.forEach(d => list.push({ ...d.data(), id: d.id }));
+  return list.sort((a, b) => String(b.createdAt).localeCompare(a.createdAt));
+}
+
+export async function updateTicket(id, changes) {
+  const ref = doc(db, 'tickets', id);
+  const snap = await getDocFromServer(ref);
+  await setDoc(ref, { ...snap.data(), ...changes, updatedAt: _now() });
+}
+
+export const deleteTicket = id => deleteDoc(doc(db, 'tickets', id));
+
 // ── Reading ──────────────────────────────────────────────────────────────────
 async function _fetchRaw() {
   try {
@@ -562,6 +579,12 @@ export async function eraseData({ everything = false, onProgress = () => {} } = 
   try { if ((await getDocFromServer(_sessionsRef())).exists()) refs.push(_sessionsRef()); }
   catch (e) { if (e?.code !== 'permission-denied') throw e; }
   refs.push(_keysRef());
+  // Deleting the account also removes its feedback tickets.
+  if (everything) {
+    try {
+      (await getDocsFromServer(collection(db, 'users', _uid, 'tickets'))).forEach(d => refs.push(doc(db, 'tickets', d.id), doc(db, 'users', _uid, 'tickets', d.id)));
+    } catch (e) { if (e?.code !== 'permission-denied') throw e; }
+  }
   // Deleting the account also gives up the place in the beta.
   if (everything) {
     try { const m = await getDocFromServer(_memberRef(_uid)); if (m.exists() && m.data().active) refs.push(_memberRef(_uid)); }

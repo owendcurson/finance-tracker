@@ -75,10 +75,10 @@ const brevo = (env, message) => fetch('https://api.brevo.com/v3/smtp/email', {
 const KINDS = ['Problem', 'Idea', 'Question'];
 const recent = new Map(); // a light limit per person: 3 in 10 minutes
 
-export function feedbackReceipt(name, now = new Date()) {
+export function feedbackReceipt(name, ticket = '', now = new Date()) {
   const hello = name ? `Hi ${name},` : 'Hi,';
   const banner = isNewYear(now) ? 'email-banner-nye.png' : 'email-banner.png';
-  const lines = ['Thanks for your feedback. We\'ve received it and will reply if we need more detail.'];
+  const lines = [`Thanks for your feedback. We\'ve received it and will reply if we need more detail.${ticket ? ` Your ticket number is ${ticket}.` : ''}`];
   const p = 'margin:0 0 16px;font-size:16px;line-height:1.6;color:#334155;';
   return {
     textContent: `${hello}\n\n${lines[0]}\n\nThanks,\nThe PayUnite Team`,
@@ -91,24 +91,43 @@ export function feedbackReceipt(name, now = new Date()) {
 }
 
 /** The message as it arrives at help@. Everything typed by the sender is escaped. */
-export function feedbackEmail({ kind, message, name, email, verified, page, version }, now = new Date()) {
+export function feedbackEmail({ kind, message, name, email, verified, page, version, ticket = '' }, now = new Date()) {
   const season = isNewYear(now);
   const banner = season ? 'email-banner-nye.png' : 'email-banner.png';
   const tag = { Problem: '#fee2e2;color:#991b1b', Idea: '#fef3c7;color:#92400e', Question: '#e0e7ff;color:#3730a3' }[kind];
   const who = `${name || 'No name'} (${email || 'no email'}${verified ? '' : ', not verified'})`;
   const row = (label, value) => `<tr><td style="padding:4px 16px 4px 0;color:#64748b;white-space:nowrap;vertical-align:top;">${label}</td><td style="padding:4px 0;color:#0f172a;word-break:break-word;">${escapeHtml(value || '-')}</td></tr>`;
-  const reply = email ? `<p style="text-align:center;margin:24px 0 8px;"><a href="mailto:${escapeHtml(encodeURIComponent(email).replace('%40', '@'))}?subject=${encodeURIComponent('Your PayUnite feedback')}" style="display:inline-block;${season ? 'background:#e8c87a;color:#191204;' : 'background:#4f46e5;color:#ffffff;'}text-decoration:none;font-weight:bold;font-size:15px;padding:12px 28px;border-radius:10px;">Reply to ${escapeHtml(name.split(' ')[0] || 'sender')}</a></p>` : '';
+  const reply = email ? `<p style="text-align:center;margin:24px 0 8px;"><a href="mailto:${escapeHtml(encodeURIComponent(email).replace('%40', '@'))}?subject=${encodeURIComponent(`${ticket ? `[${ticket}] ` : ''}Your PayUnite feedback`)}" style="display:inline-block;${season ? 'background:#e8c87a;color:#191204;' : 'background:#4f46e5;color:#ffffff;'}text-decoration:none;font-weight:bold;font-size:15px;padding:12px 28px;border-radius:10px;">Reply to ${escapeHtml(name.split(' ')[0] || 'sender')}</a></p>` : '';
   return {
-    textContent: `${kind}\n\n${message}\n\n---\nFrom: ${who}\nPage: ${page}\nVersion: ${version}`,
+    textContent: `${ticket} ${kind}\n\n${message}\n\n---\nFrom: ${who}\nPage: ${page}\nVersion: ${version}`,
     htmlContent: `<!DOCTYPE html><html lang="en"><body style="margin:0;padding:24px 12px;background:#eef0f7;font-family:Arial,Helvetica,sans-serif;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;">
 <tr><td style="background:#0a0e1a;color:#ffffff;text-align:center;"><img src="${SITE}/assets/${banner}" width="520" alt="PayUnite" style="display:block;width:100%;max-width:520px;height:auto;border:0;"></td></tr>
 <tr><td style="padding:24px 28px;">
 <p style="margin:0 0 16px;"><span style="display:inline-block;background:${tag};font-size:12px;font-weight:bold;letter-spacing:1px;padding:5px 12px;border-radius:20px;">${kind.toUpperCase()}</span></p>
 <div style="background:#f8fafc;border-left:4px solid #818cf8;border-radius:8px;padding:16px;font-size:16px;line-height:1.6;color:#0f172a;white-space:pre-wrap;word-break:break-word;">${escapeHtml(message)}</div>
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:20px;font-size:14px;">${row('From', name)}${row('Email', email + (verified ? '' : ' (not verified)'))}${row('Page', page)}${row('Version', version)}</table>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:20px;font-size:14px;">${ticket ? row('Ticket', ticket) : ''}${row('From', name)}${row('Email', email + (verified ? '' : ' (not verified)'))}${row('Page', page)}${row('Version', version)}</table>
 ${reply}</td></tr></table></body></html>`,
   };
+}
+
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/**
+ * Saves the ticket with the sender's own sign-in, so the database rules apply.
+ * @returns {Promise<string>} The ticket number, or '' if it couldn't be saved
+ */
+async function openTicket(token, uid, details) {
+  const number = 'PU-' + Array.from(crypto.getRandomValues(new Uint8Array(5)), b => LETTERS[b % 32]).join('');
+  const createdAt = new Date().toISOString();
+  const create = (path, data) => fetch(`${DB}/${path}?documentId=${number}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, { stringValue: v }])) }),
+  });
+  try {
+    if (!(await create(`users/${uid}/tickets`, { createdAt })).ok) return '';
+    return (await create('tickets', { uid, ...details, status: 'open', createdAt })).ok ? number : '';
+  } catch (e) { return ''; }
 }
 
 export async function sendFeedback(request, env) {
@@ -134,22 +153,24 @@ export async function sendFeedback(request, env) {
   recent.set(claims.sub, [...times, now]);
 
   const email = String(claims.email || ''), name = String(claims.name || '').trim().slice(0, 60);
+  // The email still goes if the ticket can't be saved.
+  const ticket = await openTicket(token, claims.sub, { name, email, kind, message, page, version });
   const sent = await brevo(env, {
     to: [{ email: 'help@payunite.co.uk' }],
     ...(email && { replyTo: { email } }),
     sender: { ...FROM, name: 'PayUnite Feedback' },
-    subject: `${kind} from ${name || email || 'a PayUnite user'}`,
-    ...feedbackEmail({ kind, message, name, email, verified: !!claims.email_verified, page, version }),
+    subject: `${ticket ? `[${ticket}] ` : ''}${kind} from ${name || email || 'a PayUnite user'}`,
+    ...feedbackEmail({ kind, message, name, email, verified: !!claims.email_verified, page, version, ticket }),
   });
   if (!sent.ok) return reply(502, 'send');
 
   // The confirmation only ever goes to the sender's own, verified address.
   let confirmed = false;
   if (email && claims.email_verified) {
-    const receipt = await brevo(env, { to: [{ email }], replyTo: { email: 'help@payunite.co.uk' }, subject: 'We got your feedback', ...feedbackReceipt(name.split(' ')[0]) });
+    const receipt = await brevo(env, { to: [{ email }], replyTo: { email: 'help@payunite.co.uk' }, subject: `We got your feedback${ticket ? ` [${ticket}]` : ''}`, ...feedbackReceipt(name.split(' ')[0], ticket) });
     confirmed = receipt.ok;
   }
-  return new Response(JSON.stringify({ ok: true, confirmed }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  return new Response(JSON.stringify({ ok: true, confirmed, ticket }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 }
 
 export async function sendInvite(request, env) {

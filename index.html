@@ -644,7 +644,8 @@
 
       <!-- Beta invites: shown to the administrator only -->
       <div class="card" id="invites-card" style="display:none">
-        <h2>Beta invites</h2>
+        <h2>Admin</h2>
+        <button class="btn btn-outline" style="width:100%;margin-bottom:8px" onclick="window._go('/settings/tickets')"><i class="ti ti-message"></i> Feedback tickets</button>
         <button class="btn btn-outline" style="width:100%" onclick="window._go('/settings/invites')"><i class="ti ti-ticket"></i> Manage who can join</button>
       </div>
 
@@ -769,6 +770,10 @@
 
   <div id="appearance-screen" class="screen">
     <div class="container" id="appearance-content"></div>
+  </div>
+
+  <div id="tickets-screen" class="screen">
+    <div class="container" id="tickets-content"></div>
   </div>
 
   <div id="invites-screen" class="screen">
