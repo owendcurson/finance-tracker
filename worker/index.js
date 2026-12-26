@@ -13,8 +13,17 @@ const reply = (status, error) => new Response(JSON.stringify(error ? { error } :
 
 const escapeHtml = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
+// Same dates as the site's New Year theme (modules/themes.js).
+export const isNewYear = (now = new Date()) => {
+  const day = now.toISOString().slice(0, 10);
+  return day >= '2026-12-26' && day <= '2027-01-02';
+};
+
 /** The invite email, as plain text and HTML. The logo is a PNG because mail apps don't show SVG. */
-export function inviteEmail(name, code) {
+export function inviteEmail(name, code, now = new Date()) {
+  const season = isNewYear(now);
+  const banner = season ? 'email-banner-nye.png' : 'email-banner.png';
+  const button = season ? 'background:#e8c87a;color:#191204;' : 'background:#4f46e5;color:#ffffff;';
   const link = `${SITE}/?invite=${code}`;
   const hello = name ? `Hi ${name},` : 'Hi,';
   const textContent = `${hello}
@@ -32,11 +41,11 @@ The PayUnite Team`;
   const htmlContent = `<!DOCTYPE html><html lang="en"><body style="margin:0;padding:24px 12px;background:#eef0f7;font-family:Arial,Helvetica,sans-serif;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;">
 <tr><td style="background:#0a0e1a;font-size:22px;font-weight:bold;color:#ffffff;text-align:center;line-height:1.4;">
-<img src="${SITE}/assets/email-banner.png" width="520" alt="PayUnite private beta" style="display:block;width:100%;max-width:520px;height:auto;border:0;"></td></tr>
+<img src="${SITE}/assets/${banner}" width="520" alt="PayUnite private beta" style="display:block;width:100%;max-width:520px;height:auto;border:0;"></td></tr>
 <tr><td style="padding:28px 28px 12px;">
 <p style="${p}">${escapeHtml(hello)}</p>
 <p style="${p}">You're invited to try <strong>PayUnite</strong>, a free UK pay and finance tracker that is in private beta.</p>
-<p style="text-align:center;margin:24px 0;"><a href="${link}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 32px;border-radius:10px;">Join PayUnite</a></p>
+<p style="text-align:center;margin:24px 0;"><a href="${link}" style="display:inline-block;${button}text-decoration:none;font-weight:bold;font-size:16px;padding:14px 32px;border-radius:10px;">Join PayUnite</a></p>
 <p style="${p}text-align:center;">Your invite code<br><strong style="font-size:20px;letter-spacing:1px;color:#0f172a;">${code}</strong></p>
 <p style="${p}font-size:13px;color:#64748b;">The code works once. If you weren't expecting this, you can ignore it.</p>
 <p style="${p}">Thanks,<br>The PayUnite Team</p></td></tr>
