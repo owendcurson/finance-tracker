@@ -6,6 +6,7 @@
 .gitignore
 .DS_Store
 tests
+worker
 firestore.rules
 firestore.indexes.json
 serve.json

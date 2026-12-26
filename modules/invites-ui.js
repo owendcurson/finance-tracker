@@ -6,6 +6,7 @@
 import { $, esc, toast, sanitise } from './utils.js';
 import * as store from './secure-store.js';
 import * as I from './invites.js';
+import { auth } from './firebase.js';
 
 const when = t => (t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const link = code => new URL('?invite=' + encodeURIComponent(code), document.baseURI).href;
@@ -118,6 +119,23 @@ export function initSignupGate() {
   });
 }
 
+const SEND_ERRORS = {
+  email: 'That email address doesn\'t look right.', code: 'That code has already been used.',
+  setup: 'Email sending isn\'t set up yet.', admin: 'Only an administrator can send invites.',
+};
+
+/** Emails a code through the site's own server. The address isn't stored. */
+async function emailInvite(code, email) {
+  try {
+    const res = await fetch('/api/send-invite', {
+      method: 'POST', body: JSON.stringify({ code, email }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await auth.currentUser.getIdToken()}` },
+    });
+    const data = await res.json();
+    toast(data.ok ? `Invite emailed to ${email}` : SEND_ERRORS[data.error] || 'The email wasn\'t sent. Try again.');
+  } catch (e) { toast('The email wasn\'t sent. Use Copy link instead.'); }
+}
+
 // ── Administrator ────────────────────────────────────────────────────────────
 /** Shows the Settings card only to the administrator. */
 export async function showAdminEntry(uid) {
@@ -136,24 +154,26 @@ export async function showInvites() {
   root.innerHTML = `<h1 class="screen-title">Beta invites</h1>
     <div class="card"><h2>New invite</h2><form id="invite-new">
       <div class="field"><label for="invite-for">Who is it for?</label><input id="invite-for" class="input-field" maxlength="30" placeholder="First name is enough"></div>
+      <div class="field"><label for="invite-email">Email it to them (optional)</label><input id="invite-email" class="input-field" type="email" maxlength="120" autocomplete="off" placeholder="name@example.com"></div>
       <div class="field"><label for="invite-own">Your own code (optional)</label><input id="invite-own" class="input-field" maxlength="32" autocapitalize="characters" placeholder="Leave empty for a random one"></div>
       <p class="sv-error" id="invite-error" role="alert"></p><button class="btn btn-primary ps-wide">Create invite</button></form>
       <p class="ps-small">Each code works once. Random codes are safer than ones you make up.</p></div>
     <div class="card"><h2>Invites</h2>${list.length ? `<ul class="sv-adj">${list.map(x => `<li data-code="${esc(x.code)}" data-user="${esc(x.usedBy || '')}">
       <span><strong>${esc(x.label || 'Unnamed')}</strong> · <code>${esc(x.code)}</code><br><small>${state(x)}</small></span>
       <span class="sv-adj-btns">${!x.usedBy
-    ? '<button type="button" class="btn btn-sm btn-outline" data-act="copy">Copy link</button><button type="button" class="btn btn-sm btn-outline" data-act="delete">Delete</button>'
+    ? '<button type="button" class="btn btn-sm btn-outline" data-act="copy">Copy link</button><button type="button" class="btn btn-sm btn-outline" data-act="email">Email</button><button type="button" class="btn btn-sm btn-outline" data-act="delete">Delete</button>'
     : `<button type="button" class="btn btn-sm btn-outline" data-act="${x.active === false ? 'on' : 'off'}">${x.active === false ? 'Turn back on' : 'Turn off access'}</button>`}</span></li>`).join('')}</ul>` : '<p class="ps-small">No invites yet.</p>'}</div>`;
 
   $('invite-new').addEventListener('submit', async e => {
     e.preventDefault();
     const label = sanitise($('invite-for').value).slice(0, 30), own = I.normalise($('invite-own').value);
     const code = own || I.randomCode();
+    const email = $('invite-email').value.trim();
     const problem = !label ? 'Say who it is for.' : own ? I.codeProblem(own) : '';
     if (problem) { $('invite-error').textContent = problem; return; }
     try { await store.createInvite(code, label); }
     catch (err) { $('invite-error').textContent = err?.message === 'invite-exists' ? 'That code already exists.' : 'Could not create it. Check your connection.'; return; }
-    toast(`Invite ${code} created`);
+    if (email) await emailInvite(code, email); else toast(`Invite ${code} created`);
     showInvites();
   });
   root.onclick = async e => {
@@ -164,6 +184,11 @@ export async function showInvites() {
       if (act === 'copy') {
         await navigator.clipboard.writeText(`You're invited to the PayUnite beta: ${link(code)} (code ${code})`);
         return toast('Invite copied');
+      }
+      if (act === 'email') {
+        const email = prompt('Email address to send this invite to');
+        if (email) await emailInvite(code, email.trim());
+        return;
       }
       if (act === 'delete') { if (!confirm('Delete this unused invite?')) return; await store.deleteInvite(code); }
       else { if (act === 'off' && !confirm('Turn off this person\'s access?')) return; await store.setMemberActive(user, act === 'on'); }
