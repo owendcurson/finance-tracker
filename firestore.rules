@@ -40,7 +40,8 @@ service cloud.firestore {
     }
 
     match /invites/{code} {
-      allow get: if request.auth != null;
+      // Looked up before sign-up. Only someone who already has the code can read it.
+      allow get: if true;
       allow list, create, delete: if isAdmin();
       // Using a code: once, and only together with your own membership.
       allow update: if isAdmin() || (request.auth != null

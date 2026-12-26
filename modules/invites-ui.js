@@ -41,6 +41,12 @@ export async function requireInvite(uid) {
     screen('<div class="auth-card-title">Access turned off</div><div class="auth-card-sub">Your access to the PayUnite beta has been turned off. Email help@payunite.co.uk if you think this is a mistake.</div>');
     return new Promise(() => {});
   }
+  // A code already given on the sign-up form is used without asking twice.
+  const given = sessionStorage.getItem('pu_invite');
+  if (given) {
+    try { await store.redeemInvite(uid, given); sessionStorage.removeItem('pu_invite'); return; }
+    catch (e) { /* ask below */ }
+  }
   const ov = screen(`<div class="auth-card-title">PayUnite is in beta</div>
     <div class="auth-card-sub">It's invite only for now. Enter the code you were given.</div>
     <form id="invite-form"><input class="auth-input" id="invite-code" name="invite" autocapitalize="characters" spellcheck="false" placeholder="PAY-XXXX-XXXX" aria-label="Invite code">
@@ -77,6 +83,39 @@ export function rememberLinkCode() {
   if (!code) return;
   sessionStorage.setItem('pu_invite', I.normalise(code).slice(0, 32));
   history.replaceState(history.state, '', location.pathname);
+}
+
+// ── Before sign-up ───────────────────────────────────────────────────────────
+/** Puts the code box in front of the Sign up form (styles.css hides the rest). */
+export function initSignupGate() {
+  const form = $('form-signup'), card = form?.closest('.auth-card');
+  if (!card) return;
+  const gate = document.createElement('form');
+  gate.id = 'signup-gate';
+  gate.innerHTML = `<p class="auth-card-sub">PayUnite is in invite-only beta. Enter your code to sign up.</p>
+    <div class="auth-error" role="alert"></div>
+    <input class="auth-input" id="signup-code" autocapitalize="characters" spellcheck="false" placeholder="PAY-XXXX-XXXX" aria-label="Invite code">
+    <button class="auth-submit">Continue</button>`;
+  card.appendChild(gate);
+  const input = gate.querySelector('#signup-code'), error = gate.querySelector('.auth-error');
+  input.value = sessionStorage.getItem('pu_invite') || '';
+  gate.addEventListener('submit', async e => {
+    e.preventDefault();
+    const code = I.normalise(input.value), button = gate.querySelector('button');
+    error.style.display = 'none';
+    if (!code) return;
+    button.disabled = true;
+    let result;
+    try { result = await store.checkInvite(code); } catch (err) { result = 'offline'; }
+    button.disabled = false;
+    if (result === 'ok' || result === 'unknown') {
+      sessionStorage.setItem('pu_invite', code.slice(0, 32));
+      card.classList.add('invite-ok');
+      return;
+    }
+    error.textContent = result === 'bad' ? 'That code isn\'t valid or has already been used.' : 'Could not check the code. Check your connection and try again.';
+    error.style.display = 'block';
+  });
 }
 
 // ── Administrator ────────────────────────────────────────────────────────────

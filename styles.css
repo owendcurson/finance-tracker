@@ -3119,3 +3119,8 @@ body:has(#planner-screen[style*="block"]) #help-fab { display: none; }
 .beta-line { text-align: center; font-size: 0.8rem; font-weight: 600; color: #c7cbff; margin-top: 14px; }
 #invites-content code { font-size: 0.85rem; user-select: all; }
 .invite-wide, #invite-new .input-field { width: 100%; }
+
+/* Sign up asks for an invite code first. */
+#signup-gate { display: none; }
+.auth-card:has(#tab-signup.active):not(.invite-ok) #signup-gate { display: block; }
+.auth-card:has(#tab-signup.active):not(.invite-ok) :is(.auth-social-btn, .auth-divider, #form-signup) { display: none; }

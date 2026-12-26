@@ -9,7 +9,7 @@ import { initBH } from './payday.js';
 import { applySettings } from './settings.js';
 import { unlock, loadData, wipe, deleteAccountFlow, finishProfile, showDeleted } from './vault.js';
 import * as security from './security-ui.js';
-import { requireInvite, showAdminEntry, rememberLinkCode } from './invites-ui.js';
+import { requireInvite, showAdminEntry, rememberLinkCode, initSignupGate } from './invites-ui.js';
 import * as store from './secure-store.js';
 import { navigate, resolvePendingRoute } from './router.js';
 
@@ -125,6 +125,7 @@ async function openUserData(uid) {
 // ── Auth state listener ───────────────────────────────────────────────────────
 export function initAuth() {
   rememberLinkCode();
+  initSignupGate();
   let signedInUid = null;
   onAuthStateChanged(auth, async user => {
     if (user) {
