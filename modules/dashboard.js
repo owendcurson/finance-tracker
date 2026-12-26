@@ -2,7 +2,7 @@ import { state } from './state.js';
 import { $, esc, fmt, toast, emptyState } from './utils.js';
 import { MF, MS, GREETINGS, DEFAULT_LAYOUT, WIDGET_LABELS, WIDGET_MIN, LAYOUT_PRESETS } from './constants.js';
 import { savePlainSetting } from './secure-store.js';
-import { getPD, getNextPD, movedReason, taxYearStart, inTaxYear } from './payday.js';
+import { getPD, getNextPD, everyDays, movedReason, taxYearStart, inTaxYear } from './payday.js';
 import { renderCharts, renderSavingsChart, initChartObserver, attachChartTypeListeners } from './charts.js';
 import { renderInsights } from './insights.js';
 import { renderAchievements } from './achievements.js';
@@ -356,7 +356,12 @@ export function renderCountdown() {
 
   const periodStart = new Date(daysToThis <= 0 ? thisPD : getPD(now.getMonth()===0?now.getFullYear()-1:now.getFullYear(), now.getMonth()===0?11:now.getMonth()-1).payDate);
   periodStart.setHours(0,0,0,0);
-  const periodEnd = daysToThis <= 0 ? nextPD : thisPD;
+  let periodEnd = daysToThis <= 0 ? nextPD : thisPD;
+  const every = everyDays();
+  if (every) { // weekly patterns: the period is simply that many days long
+    periodEnd = daysToThis === 0 ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + every) : daysToThis > 0 ? thisPD : nextPD;
+    periodStart.setTime(new Date(periodEnd.getFullYear(), periodEnd.getMonth(), periodEnd.getDate() - every).getTime());
+  }
   const totalDays = Math.max(1, Math.ceil((periodEnd - periodStart) / 86400000));
   const elapsed   = Math.ceil((now - periodStart) / 86400000);
   const progress  = Math.max(0, Math.min(100, (elapsed / totalDays) * 100));

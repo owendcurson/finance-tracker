@@ -3,21 +3,16 @@ import { $, toast } from './utils.js';
 import { APP_VERSION, DEFAULT_LAYOUT, DEFAULT_WIDGETS, DEFAULT_ORDER, DEFAULT_SIZES } from './constants.js';
 import * as store from './secure-store.js';
 import { initBH } from './payday.js';
+import { mountPayDay } from './payday-ui.js';
 
 // ── Pay day setting ───────────────────────────────────────────────────────────
 export function initPDS() {
   const sel = $('pay-day-select'); if (!sel) return;
-  for (let i = 1; i <= 28; i++) {
-    const opt = document.createElement('option');
-    opt.value = i; opt.textContent = i + (i===1||i===21?'st':i===2||i===22?'nd':i===3||i===23?'rd':'th');
-    if (i === state.payDay) opt.selected = true;
-    sel.appendChild(opt);
-  }
+  mountPayDay(sel, state.payDay, onPDC);
 }
 
-export async function onPDC() {
-  const sel = $('pay-day-select'); if (!sel) return;
-  state.payDay = parseInt(sel.value) || 23;
+export async function onPDC(rule) {
+  state.payDay = rule;
   initBH();
   if (state.currentUser) store.writePrivate('payDay', { payDay: state.payDay }).catch(() => {});
   import('./dashboard.js').then(m => m.renderCountdown?.());
@@ -103,7 +98,7 @@ export function applySettings(all) {
   if (all.payDay) {
     state.payDay = all.payDay.payDay || 23;
     const sel = $('pay-day-select');
-    if (sel) sel.value = state.payDay;
+    if (sel) mountPayDay(sel, state.payDay, onPDC);
   }
   initBH();
   if (all.density) {
@@ -150,7 +145,6 @@ export function initSettingsSalCalc() {
 }
 
 // ── Window globals ────────────────────────────────────────────────────────────
-window._onPDC       = onPDC;
 window._setDensity  = setDensity;
 window._changePassphrase = () => import('./vault.js').then(m => m.changePassphrase());
 window._newRecoveryKey   = () => import('./vault.js').then(m => m.newRecoveryKey());
