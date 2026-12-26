@@ -31,10 +31,8 @@ The PayUnite Team`;
   const p = 'margin:0 0 16px;font-size:16px;line-height:1.6;color:#334155;';
   const htmlContent = `<!DOCTYPE html><html lang="en"><body style="margin:0;padding:24px 12px;background:#eef0f7;font-family:Arial,Helvetica,sans-serif;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;">
-<tr><td align="center" style="background:#0a0e1a;padding:28px 24px;">
-<img src="${SITE}/assets/email-logo.png" width="64" height="64" alt="PayUnite" style="display:block;margin:0 auto 12px;border:0;">
-<div style="font-size:26px;color:#ffffff;"><strong>Pay</strong><span style="color:#a5b4fc;">Unite</span></div>
-<div style="font-size:12px;letter-spacing:2px;color:#a5b4fc;margin-top:6px;">PRIVATE BETA</div></td></tr>
+<tr><td style="background:#0a0e1a;font-size:22px;font-weight:bold;color:#ffffff;text-align:center;line-height:1.4;">
+<img src="${SITE}/assets/email-banner.png" width="520" alt="PayUnite private beta" style="display:block;width:100%;max-width:520px;height:auto;border:0;"></td></tr>
 <tr><td style="padding:28px 28px 12px;">
 <p style="${p}">${escapeHtml(hello)}</p>
 <p style="${p}">You're invited to try <strong>PayUnite</strong>, a free UK pay and finance tracker that is in private beta.</p>
