@@ -2980,3 +2980,6 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .sv-adjusted { grid-column: 1 / -1; justify-self: start; font-size: 0.72rem; font-weight: 700; color: #f59e0b; border: 1px solid currentColor; border-radius: 100px; padding: 1px 8px; }
 #undo-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(92px + env(safe-area-inset-bottom, 0px)); z-index: 6400; display: flex; align-items: center; gap: 12px; width: max-content; max-width: 92vw; padding: 8px 8px 8px 16px; border-radius: 12px; background: #1e2340; color: #fff; font-size: 0.85rem; box-shadow: 0 6px 24px rgba(0,0,0,0.5); }
 #undo-toast button { min-height: 44px; padding: 0 14px; background: none; border: none; color: #a5b4fc; font: inherit; font-weight: 700; cursor: pointer; }
+
+/* The bottom bar is only for people who are signed in and unlocked. */
+body:not(.logged-in) #bottom-nav { display: none !important; }
