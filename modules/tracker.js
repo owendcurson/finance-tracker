@@ -952,6 +952,11 @@ export function renderSalCalc() {
   const a = parseFloat($('salcalc-current').value)||0, b = parseFloat($('salcalc-proposed').value)||0;
   const ca = _salCol(a), cb = _salCol(b);
   const dm = cb.th - ca.th, da = cb.annualNet - ca.annualNet;
+  // With nothing to compare against, a difference would only mislead.
+  if (!b) {
+    $('salcalc-result').innerHTML = a ? `<table class="salcalc-table"><tbody><tr><td>Monthly gross</td><td>${fmt(ca.gross)}</td></tr><tr><td>Monthly tax</td><td>${fmt(ca.tax)}</td></tr><tr><td>Monthly NI</td><td>${fmt(ca.ni)}</td></tr><tr><td>Monthly take-home</td><td><strong>${fmt(ca.th)}</strong></td></tr><tr><td>Effective deduction rate</td><td>${ca.eff.toFixed(1)}%</td></tr></tbody></table><p class="ps-small">Enter a proposed salary to compare.</p>` : '';
+    return;
+  }
   $('salcalc-result').innerHTML = `<table class="salcalc-table"><thead><tr><th></th><th>Current</th><th>Proposed</th></tr></thead><tbody><tr><td>Monthly gross</td><td>${fmt(ca.gross)}</td><td>${fmt(cb.gross)}</td></tr><tr><td>Monthly tax</td><td>${fmt(ca.tax)}</td><td>${fmt(cb.tax)}</td></tr><tr><td>Monthly NI</td><td>${fmt(ca.ni)}</td><td>${fmt(cb.ni)}</td></tr><tr><td>Monthly take-home</td><td><strong>${fmt(ca.th)}</strong></td><td><strong>${fmt(cb.th)}</strong></td></tr><tr><td>Effective deduction rate</td><td>${ca.eff.toFixed(1)}%</td><td>${cb.eff.toFixed(1)}%</td></tr><tr class="salcalc-diff"><td>Extra take-home / month</td><td colspan="2" style="text-align:right">${dm>=0?'+':'−'}${fmt(Math.abs(dm))}</td></tr><tr class="salcalc-diff"><td>Extra take-home / year</td><td colspan="2" style="text-align:right">${da>=0?'+':'−'}${fmt(Math.abs(da))}</td></tr></tbody></table>`;
 }
 function _salCol(sal) {

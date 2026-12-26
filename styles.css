@@ -3025,3 +3025,12 @@ html.privacy-hidden :is(.pu-money, .input-wrap input, canvas, .mini-chart) { fil
   :is(#col-content, #benefits-content) tfoot tr { display: flex; justify-content: space-between; }
   :is(#col-content, #benefits-content) tfoot td:empty { display: none; }
 }
+
+/* Narrow desktop windows: the top menu scrolls, and between 768px and 899px,
+   where it is hidden, the bottom bar takes over. */
+.header-tools-nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.header-tools-nav .htn-link { flex-shrink: 0; white-space: nowrap; }
+@media (min-width: 768px) and (max-width: 899px) {
+  body.logged-in #bottom-nav { display: flex !important; }
+  .container { padding-bottom: 96px; }
+}
